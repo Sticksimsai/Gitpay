@@ -24,7 +24,7 @@ function demoSnapshot() {
     unclaimedLamports: Math.round(unclaimed * 1e9), claimedLamports: Math.round(claimed * 1e9),
     stableClaimed: i === 2 ? 420 : 0, lastClaimed: claimed ? 1796000000 + i * 86400 : null,
   }));
-  const logins = Object.fromEntries(DEVS.map(([id, login], i) => [id, { login, type: i === 8 ? 'Organization' : 'User' }]));
+  const logins = Object.fromEntries(DEVS.map(([id, login], i) => [id, { login, type: i === 8 ? 'Organization' : 'User', bio: i % 4 === 3 ? null : 'Makes small open source tools. This profile is made up for the demo.', followers: 1200 - i * 90, repo: i % 4 === 3 ? null : { name: 'demo-project', about: 'A made-up project used to show the layout.', stars: 3400 - i * 250 } }]));
   const meta = new Map();
   const coins = COINS.map(([symbol, name, devIdx, shareBps, pendingSol]) => {
     const mint = Keypair.generate().publicKey.toBase58();

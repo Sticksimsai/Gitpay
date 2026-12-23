@@ -32,7 +32,18 @@ function ordered(snapshot, tab, sort) {
       : snapshot.coins.filter((c) => cache.byId.has(c.devId)).sort((a, b) =>
         f(b, cache.byId.get(b.devId)) - f(a, cache.byId.get(a.devId)) || (b.pendingSol || 0) - (a.pendingSol || 0));
   }
-  return { rows: cache[slot], byId: cache.byId };
+  return { rows: cache[slot], byId: cache.byId, cache };
+}
+
+/** Coins grouped by dev, biggest known contribution first. Built once per snapshot. */
+function byDev(snapshot) {
+  const cache = ordered(snapshot, 'devs', 'waiting').cache;
+  if (!cache.byDev) {
+    cache.byDev = new Map();
+    for (const c of snapshot.coins) { const l = cache.byDev.get(c.devId); if (l) l.push(c); else cache.byDev.set(c.devId, [c]); }
+    for (const l of cache.byDev.values()) l.sort((a, b) => (b.pendingSol || 0) - (a.pendingSol || 0));
+  }
+  return cache.byDev;
 }
 
 function coinRow(snapshot, c) {
@@ -67,7 +78,7 @@ function listRows(snapshot, { tab, status, sort, q, min, offset, limit } = {}) {
 
 /** One dev's coins, by what each has earned them: paid into the vault so far plus still on the way. */
 function coinsOf(snapshot, devId, max, paid = new Map()) {
-  const mine = snapshot.coins.filter((c) => c.devId === devId);
+  const mine = [...(byDev(snapshot).get(devId) || [])];
   const listed = new Set(mine.map((c) => c.mint));
   // Coins that paid this vault before but no longer route here still count towards its total.
   for (const mint of paid.keys()) if (!listed.has(mint)) mine.push({ mint, devId, shareBps: null, locked: null, pendingSol: 0, past: true });
@@ -76,4 +87,4 @@ function coinsOf(snapshot, devId, max, paid = new Map()) {
     .map((c) => ({ ...coinRow(snapshot, c), past: !!c.past && snapshot.coinsState !== 'loading', earnedSol: earned(c) }));
 }
 
-module.exports = { listRows, coinsOf };
+module.exports = { listRows, coinsOf, byDev };

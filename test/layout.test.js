@@ -235,3 +235,22 @@ test('reads a claim receipt', () => {
   }, vault.toBase58());
   assert.deepEqual(p.claims, [{ at: 1798000000, sol: 2.5, recipient: wallet.toBase58(), tx: 'sig' }]);
 });
+
+test('works out market caps on the curve and after graduation', async () => {
+  const { Market, curveAddress, poolAddress } = require('../src/market');
+  const { PublicKey } = require('@solana/web3.js');
+  const a = Keypair.generate().publicKey, b = Keypair.generate().publicKey, base = Keypair.generate().publicKey, quote = Keypair.generate().publicKey;
+  const u64 = (n) => { const x = Buffer.alloc(8); x.writeBigUInt64LE(BigInt(n)); return x; };
+  const curve = (tok, q, done) => Buffer.concat([Buffer.from([23, 183, 248, 55, 96, 216, 172, 96]), u64(tok), u64(q), u64(0), u64(0), u64(1e15), Buffer.from([done]), Buffer.alloc(34), Buffer.alloc(32)]);
+  const signed = Buffer.alloc(16, 0xff); signed.writeBigInt64LE(-20000000000n, 0); // -20 SOL as i128
+  const pool = Buffer.concat([Buffer.from([241, 154, 109, 4, 17, 177, 109, 188]), Buffer.alloc(3), Buffer.alloc(128), base.toBuffer(), quote.toBuffer(), Buffer.alloc(8), Buffer.alloc(34), signed]);
+  const token = (n) => Buffer.concat([Buffer.alloc(64), u64(n), Buffer.alloc(93)]);
+  const wsol = new PublicKey(L.WSOL);
+  const chain = new Map([[curveAddress(a).toBase58(), curve(1e15, 30e9, 0)], [curveAddress(b).toBase58(), curve(0, 0, 1)], [poolAddress(b, wsol).toBase58(), pool], [base.toBase58(), token(5e14)], [quote.toBase58(), token(120e9)]]);
+  const m = new Market(async (keys) => keys.map((k) => chain.get(k.toBase58()) || null));
+  const c = Keypair.generate().publicKey.toBase58();
+  await m.ensure([a.toBase58(), b.toBase58(), c], 100);
+  assert.ok(Math.abs(m.get(a.toBase58()) - 3000) < 1e-6);
+  assert.ok(Math.abs(m.get(b.toBase58()) - 20000) < 1e-6);
+  assert.equal(m.get(c), null);
+});

@@ -134,12 +134,21 @@ async function resolveLogins(ids, token) {
   const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
   if (token) headers.Authorization = authHeader(token);
   let budget = token ? 2000 : 40;
-  for (const id of ids) {
+  for (const [rank, id] of ids.entries()) {
     if (cache[id] || budget <= 0 || !/^\d+$/.test(id)) continue;
     budget--;
     try {
       const u = await fetchJson(`https://api.github.com/user/${id}`, { headers });
-      cache[id] = { login: u.login, name: u.name || null, type: u.type || 'User' };
+      cache[id] = {
+        login: u.login, name: u.name || null, type: u.type || 'User', bio: L.cleanText(u.bio, 220),
+        x: /^\w{1,15}$/.test(u.twitter_username || '') ? u.twitter_username : null, followers: u.followers || 0,
+      };
+      if (rank < 12) { // the accounts shown as cards also get their best-known project
+        budget--;
+        const repos = await fetchJson(`https://api.github.com/users/${encodeURIComponent(u.login)}/repos?per_page=100&sort=pushed&type=owner`, { headers });
+        const best = repos.filter((r) => !r.fork).sort((a, b) => b.stargazers_count - a.stargazers_count)[0];
+        if (best) cache[id].repo = { name: best.name, about: L.cleanText(best.description, 160), stars: best.stargazers_count };
+      }
     } catch (err) {
       if (/ 403| 429/.test(err.message)) break;
       if (/ 404/.test(err.message)) cache[id] = { login: null, gone: true };
@@ -227,7 +236,7 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
   const devs = vaults.map((v) => {
     const who = logins[v.id] || {};
     const d = {
-      id: v.id, login: who.login || null, name: who.name || null, org: who.type === 'Organization',
+      id: v.id, login: who.login || null, name: who.name || null, bio: who.bio || null, x: who.x || null, followers: who.followers || 0, repo: who.repo || null, org: who.type === 'Organization',
       avatar: /^\d+$/.test(v.id) ? `https://avatars.githubusercontent.com/u/${v.id}?s=96` : null,
       vault: v.vault,
       unclaimedSol: v.unclaimedLamports / LAMPORTS, claimedSol: v.claimedLamports / LAMPORTS,

@@ -17,21 +17,6 @@ var Motion = (function () {
     return box;
   }
 
-  /** Coins branch into a dev's vault, then on to the dev: what the product shows, as a commit graph. */
-  function graph() {
-    var svg = s('svg', { class: 'graph', viewBox: '0 0 430 220', 'aria-hidden': 'true' });
-    var wires = ['M40 40C130 40 130 105 222 105', 'M40 105H222', 'M40 170C130 170 130 105 222 105', 'M258 105H372'];
-    wires.forEach(function (d) { svg.append(s('path', { class: 'wire', d: d })); });
-    [[0, 0], [1, 0.7], [2, 1.4], [0, 1.9], [2, 2.7], [3, 0.4], [3, 2.2]].forEach(function (p) {
-      svg.append(s('circle', { class: 'pulse', r: 5, style: "offset-path:path('" + wires[p[0]] + "');animation-delay:" + p[1] + 's' }));
-    });
-    [40, 105, 170].forEach(function (y) { svg.append(s('circle', { class: 'node', cx: 40, cy: y, r: 13 }), s('circle', { cx: 40, cy: y, r: 5, fill: '#22e36f' })); });
-    svg.append(s('rect', { class: 'vault', x: 222, y: 87, width: 36, height: 36, rx: 10 }), s('circle', { cx: 240, cy: 105, r: 6, fill: '#f3f8f4' }));
-    svg.append(s('circle', { class: 'node', cx: 388, cy: 105, r: 17 }), s('circle', { cx: 388, cy: 100, r: 5, fill: '#8ff0b3' }), s('path', { d: 'M379 113a9 7 0 0 1 18 0z', fill: '#8ff0b3' }));
-    svg.append(s('text', { x: 40, y: 210 }, 'Coins'), s('text', { x: 240, y: 146 }, 'Vault'), s('text', { x: 388, y: 146 }, 'Dev'));
-    return svg;
-  }
-
   function skeleton() {
     var box = el('div', 'list');
     for (var i = 0; i < 7; i++) {
@@ -83,5 +68,5 @@ var Motion = (function () {
     c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
   }, { passive: true });
 
-  return { loader: loader, graph: graph, skeleton: skeleton, enter: enter, rows: rows, claimed: claimed };
+  return { loader: loader, skeleton: skeleton, enter: enter, rows: rows, claimed: claimed };
 })();

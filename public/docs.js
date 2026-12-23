@@ -40,12 +40,13 @@ var Docs = (function () {
           ['On the way', 'Earned, but still inside the coins. n/a means not checked yet.'],
           ['Claimed', 'What has left the vault, from Pump\u2019s own on-chain counter. It may include SOL someone sent to the vault directly.'],
           ['Earned for dev', 'On a dev\u2019s page: what one coin has earned them in total, claimed or not.'],
+          ['Market cap', 'What all of a coin\u2019s tokens are worth at its current price on Pump. A dash means there is no price to read.'],
           ['Split locked', 'The coin\u2019s fee split can no longer be changed.']]),
         p('Dollar amounts use the current SOL price, not the price on the day a fee was earned.')),
 
       sec('claim',
         list('ol', [
-          li('Find your account with the search box, or sign in with GitHub where that is switched on.'),
+          li('Type your GitHub name into the box on the home page, or sign in with GitHub where that is switched on.'),
           li('Open Pump.fun and sign in.'),
           li('Under ', h('b', { text: 'Manage accounts for rewards' }), ', connect the same GitHub account.'),
           li('Claim. The SOL goes to your Pump.fun wallet.'),
