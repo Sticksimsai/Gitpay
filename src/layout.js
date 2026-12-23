@@ -175,10 +175,28 @@ function decodeDistributeEvent(data) {
   return { mint: key(24), shareholders, distributed, isSol: quote === WSOL || quote === '11111111111111111111111111111111' };
 }
 
+const PFEE_PROGRAM_ID = PFEE_PROGRAM.toBase58();
+const CLAIMED_EVENT = Buffer.from([50, 18, 193, 65, 237, 210, 234, 236]);
+
+/** SocialFeePdaClaimed: timestamp i64, user_id string, platform u8, vault, recipient, authority, amount u64, 5 x u64, quote_mint. */
+function decodeClaimedEvent(data) {
+  if (data.length < 28 || !data.subarray(0, 8).equals(EVENT_TAG) || !data.subarray(8, 16).equals(CLAIMED_EVENT)) return null;
+  const len = data.readUInt32LE(24);
+  const off = 28 + len + 1;
+  if (len > 20 || data.length < off + 104) return null;
+  const key = (o) => address(new PublicKey(data.subarray(o, o + 32)));
+  const quoteAt = off + 104 + 32; // after claimable_before, lifetime_claimed, recipient balance before and after
+  const quote = data.length >= quoteAt + 32 ? key(quoteAt) : WSOL;
+  return {
+    at: Number(data.readBigInt64LE(16)), vault: key(off), recipient: key(off + 32),
+    amount: Number(data.readBigUInt64LE(off + 96)), isSol: quote === WSOL || quote === '11111111111111111111111111111111',
+  };
+}
+
 const SHARING_CONFIG_SLICE = 80 + 34 * 10;
 
 module.exports = {
   PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
-  address, PUMP_PROGRAM_ID, WSOL, decodeDistributeEvent, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
+  address, PUMP_PROGRAM_ID, PFEE_PROGRAM_ID, WSOL, decodeClaimedEvent, decodeDistributeEvent, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
   decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata,
 };

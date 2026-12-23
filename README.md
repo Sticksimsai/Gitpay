@@ -30,6 +30,12 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 | Username | GitHub's API, from the numeric id stored in the vault (cached in `data/`) |
 | Coin name, ticker, image | The RPC's DAS `getAssetBatch`, where offered |
 
+## Sign-in and claiming
+
+Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to turn on "Sign in with GitHub". It requests no scopes, reads the username and public organizations, and discards the access token.
+
+A signed-in dev sees their own vault, a guided claim, and a CSV of past claims. **Gitpay cannot claim for them.** `claim_social_fee_pda` must be signed by Pump's `social_claim_authority`, and Pump's docs say claims work only through pump.fun. The page watches the vault on-chain and moves on when the claim lands.
+
 ## Known limits
 
 - **GitHub's platform code (2) is not in the IDL.** Every vault is re-derived from its seeds and dropped on mismatch.

@@ -123,11 +123,16 @@ async function loadPending(conn, coins, gap) {
   }
 }
 
+// A personal token, or "id:secret" of the sign-in app, which lifts the lookup limit the same way.
+function authHeader(token) {
+  return token.includes(':') ? `Basic ${Buffer.from(token).toString('base64')}` : `Bearer ${token}`;
+}
+
 /** GitHub numeric id -> login. Cached on disk; capped per run to stay inside GitHub's rate limit. */
 async function resolveLogins(ids, token) {
   const cache = loadCache();
   const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Authorization = authHeader(token);
   let budget = token ? 2000 : 40;
   for (const id of ids) {
     if (cache[id] || budget <= 0 || !/^\d+$/.test(id)) continue;
@@ -319,7 +324,7 @@ async function nameCoins(rpcUrl, mints) {
 /** GitHub login -> numeric id, for accounts the index has not named yet. */
 async function lookupLogin(login, token) {
   const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Authorization = authHeader(token);
   const u = await fetchJson(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers }, 8000);
   return { id: String(u.id), login: u.login };
 }

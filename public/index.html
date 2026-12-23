@@ -101,6 +101,11 @@ button,input,select{font:inherit;color:inherit}
 .steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;border:1px solid #1f5a3a;background:#0b1f15;color:var(--green2);font:500 13px/24px var(--mono);text-align:center}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .mono{font:13px var(--mono);word-break:break-all;color:var(--muted)}
+.flow{display:grid;gap:14px;margin-top:18px}
+.stephead{display:flex;align-items:center;gap:12px}
+.stepn{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font:500 14px var(--mono);color:var(--muted)}
+.s-now{border-color:#1f7a49}.s-now .stepn{border-color:var(--green);color:var(--green)}
+.s-done .stepn{background:var(--green);border-color:var(--green);color:#03170b}
 @media (max-width:980px){
   .head{display:none}
   .coins .row,.devs .row,.mine .row{grid-template-columns:1fr 1fr;row-gap:10px}
@@ -115,7 +120,7 @@ button,input,select{font:inherit;color:inherit}
 <header class="top"><div class="in">
   <a class="brand" href="#/"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22e36f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11"/><path d="M11 3l4 4-4 4"/><path d="M20 17H9"/><path d="M13 13l-4 4 4 4"/></svg></span><span><b>Gitpay</b> Tracker</span></a>
   <span class="live"><span class="dot" aria-hidden="true"></span><span id="fresh"></span></span>
-  <nav class="nav" aria-label="Main"><a href="#/" id="nav-home" aria-current="page">Tracker</a><a href="https://pump.fun" target="_blank" rel="noopener noreferrer">Pump.fun</a></nav>
+  <nav class="nav" aria-label="Main"><a href="#/" id="nav-home" aria-current="page">Tracker</a><a href="https://pump.fun" target="_blank" rel="noopener noreferrer">Pump.fun</a><a href="#/me" id="nav-me" hidden>My fees</a></nav>
 </div></header>
 <div class="wrap">
   <div id="banner"></div>
@@ -327,6 +332,8 @@ function vaultPage(d, coins, message, pay) {
   } });
   frag.appendChild(h('div', { class: 'cols' },
     h('section', { class: 'card' }, h('h2', { text: 'Is this you? Claim it' }),
+      ME.enabled ? h('p', { style: 'margin:0 0 14px' }, h('a', { class: 'btn go', href: ME.user ? '#/me' : 'auth/github', text: ME.user ? 'Go to my fees' : 'Sign in with GitHub' })) : null,
+      d.org ? h('p', { class: 'note', style: 'margin:0 0 14px', text: 'This is a GitHub organization. Pump asks for a public member to claim it, and has warned that organization vaults may not be claimable.' }) : null,
       h('ol', { class: 'steps' },
         h('li', null, h('span', { text: 'Sign in on pump.fun, on the site or in the app.' })),
         h('li', null, h('span', { text: 'Connect this GitHub account under your rewards settings. Pump checks that you own it.' })),
@@ -343,10 +350,107 @@ function vaultPage(d, coins, message, pay) {
   return frag;
 }
 
+var ME = { enabled: false, user: null, vaults: [] }, watch = null;
+function loadMe() {
+  return fetch('api/me').then(function (r) { return r.ok ? r.json() : ME; }).then(function (j) {
+    ME = j;
+    var n = document.getElementById('nav-me');
+    n.hidden = !ME.enabled;
+    n.textContent = ME.user ? '@' + ME.user.login : 'Sign in with GitHub';
+  }).catch(function () { /* signed-out view still works */ });
+}
+function step(n, title, state, body) {
+  return h('section', { class: 'card stepcard s-' + state },
+    h('div', { class: 'stephead' }, h('span', { class: 'stepn', text: state === 'done' ? '✓' : String(n) }), h('h2', { style: 'margin:0', text: title })), body);
+}
+function mePage() {
+  var frag = document.createDocumentFragment();
+  listBox = null;
+  frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
+  if (!ME.user) {
+    frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' }, h('h1', null, h('span', { text: 'Find your fees' })),
+      h('p', { text: 'Sign in and we match your GitHub account to its Pump.fun vault. We ask for no permissions: we see your username and public organizations, nothing else, and we don\u2019t keep GitHub\u2019s access token.' }),
+      h('div', { class: 'btns' }, ME.enabled ? h('a', { class: 'btn go', href: 'auth/github', text: 'Sign in with GitHub' }) : h('span', { class: 'note', text: 'Sign-in is not switched on yet.' }))));
+    return frag;
+  }
+  if (!ME.vaults.length) {
+    frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' }, h('h1', { style: 'margin:0', text: 'No fees yet, @' + ME.user.login }),
+      h('p', { text: 'No Pump.fun coin has routed fees to your GitHub account. If one does, it will show here.' }), signOut()));
+    return frag;
+  }
+  var box = h('div');
+  if (ME.vaults.length > 1) {
+    var pick = h('select', { id: 'which', onchange: function (e) { openVault(ME.vaults[Number(e.target.value)], box); } });
+    ME.vaults.forEach(function (v, i) { pick.appendChild(h('option', { value: String(i), text: devName(v) + (v.org ? ' (organization)' : '') + ' · ' + sol(v.totalSol) + ' SOL' })); });
+    frag.appendChild(h('div', { class: 'tools', style: 'margin-top:16px' }, h('label', { class: 'sel' }, 'Vault', pick)));
+  }
+  frag.appendChild(box);
+  openVault(ME.vaults[0], box);
+  return frag;
+}
+function signOut() {
+  return h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', text: 'Sign out', onclick: function () {
+    fetch('auth/signout', { method: 'POST' }).then(function () { return loadMe(); }).then(function () { go('#/'); });
+  } }));
+}
+function openVault(v, box) {
+  clearTimeout(watch);
+  var st = { ready: v.unclaimedSol, base: null, claim: null, watching: false, error: false };
+  function draw() {
+    var got = st.claim;
+    var claimBody = got
+      ? h('div', null, h('p', { style: 'margin:12px 0 0', text: sol(got.sol) + ' SOL arrived in wallet ' + short(got.recipient) + '.' }),
+          h('div', { class: 'btns' }, h('a', { class: 'btn', href: 'https://solscan.io/tx/' + got.tx, target: '_blank', rel: 'noopener noreferrer', text: 'View transaction ↗' })))
+      : h('div', null,
+          h('ol', { class: 'steps', style: 'margin-top:14px' },
+            h('li', null, h('span', { text: 'Open Pump.fun and sign in. It can create a wallet for you.' })),
+            h('li', null, h('span', { text: 'Go to Manage accounts for rewards and connect GitHub as @' + ME.user.login + '.' })),
+            h('li', null, h('span', { text: 'Claim, then come back here. This page notices by itself.' }))),
+          v.org ? h('p', { class: 'note', text: 'This is an organization vault. Pump asks for a public member to claim it, and has warned that organization vaults may not be claimable.' }) : null,
+          h('div', { class: 'btns' },
+            h('a', { class: 'btn go', href: 'https://pump.fun', target: '_blank', rel: 'noopener noreferrer', text: 'Claim on Pump.fun ↗', onclick: function () { st.watching = true; setTimeout(draw, 0); poll(); } }),
+            h('span', { class: 'upd', role: 'status', style: 'align-self:center', text: st.watching ? (st.error ? 'Can\u2019t reach Solana right now. Still trying…' : 'Watching your vault for the claim…') : '' })));
+    box.replaceChildren(
+      h('section', { class: 'hero', style: 'margin-top:14px' },
+        h('div', { class: 'vhead' }, avatar(v.avatar, 'gh'), h('div', null, h('h1', { style: 'margin:0', text: got ? 'Claimed' : sol(st.ready) + ' SOL is yours' }),
+          h('div', { class: 'b', text: devName(v) + ' · ' + v.coinCount.toLocaleString('en-US') + (v.coinCount === 1 ? ' coin' : ' coins') + (usd(st.ready) && !got ? ' · ' + usd(st.ready) : '') }))),
+        h('div', { class: 'btns' }, h('a', { class: 'btn', href: devHref(v), text: 'See where it came from' }))),
+      h('div', { class: 'flow' },
+        step(1, 'Signed in as @' + ME.user.login, 'done', h('p', { class: 'note', style: 'margin:10px 0 0', text: 'Your GitHub account matches this vault.' })),
+        step(2, got ? 'Claimed from Pump' : 'Claim on Pump', got ? 'done' : 'now', claimBody),
+        step(3, 'Move it to your bank', got ? 'now' : 'later', h('div', null,
+          h('p', { style: 'margin:12px 0 0', text: 'Send the SOL to an exchange you already use, sell it there and withdraw to your bank. Try a small amount first.' }),
+          h('p', { class: 'note', text: 'Payout straight from Gitpay is not available yet.' }),
+          h('div', { class: 'btns' }, h('a', { class: 'btn', href: 'api/me/receipts/' + v.id + '.csv', text: 'Download claim history (CSV)' }))))),
+      h('p', { class: 'note', text: 'Only Pump can release these fees, so the claim happens on its site. Gitpay never holds your money and never asks for a seed phrase, a password or a payment.' }),
+      signOut());
+  }
+  function poll() {
+    clearTimeout(watch);
+    fetch('api/me/vault/' + v.id + (st.base === null ? '' : '?since=' + st.base)).then(function (r) { if (!r.ok) throw new Error('vault'); return r.json(); }).then(function (j) {
+      if (!box.isConnected) return;
+      st.error = false;
+      if (st.base === null) st.base = j.claimedSol;
+      st.ready = j.readySol;
+      if (j.claim) st.claim = j.claim;
+      draw();
+    }).catch(function () { st.error = true; if (box.isConnected && st.watching) draw(); }).then(function () {
+      if (box.isConnected && !st.claim) watch = setTimeout(poll, st.watching ? 10000 : 60000);
+    });
+  }
+  draw();
+  setTimeout(poll, 0);
+}
+
 function render() {
   if (!S) return;
+  var meRoute = /^#\/me$/.test(route), failed = /^#\/signin-failed$/.test(route);
+  document.getElementById('nav-home').toggleAttribute('aria-current', false);
+  document.getElementById(meRoute ? 'nav-me' : 'nav-home').setAttribute('aria-current', 'page');
+  document.getElementById(meRoute ? 'nav-home' : 'nav-me').removeAttribute('aria-current');
   var m = route.match(/^#\/gh\/(.+)$/);
-  if (m) {
+  if (meRoute) app.replaceChildren(mePage());
+  else if (m) {
     var want = route;
     app.replaceChildren(vaultPage(null, [], 'Loading vault…'));
     var shown = false;
@@ -366,6 +470,7 @@ function render() {
   document.getElementById('fresh').textContent = S.demo ? 'Demo data' : 'Updated ' + ago(S.updatedAt);
   var b = document.getElementById('banner');
   b.replaceChildren();
+  if (failed) b.appendChild(h('div', { class: 'banner', text: 'GitHub sign-in did not finish. Please try again.' }));
   if (S.demo) b.appendChild(h('div', { class: 'banner', text: 'Demo data. These accounts, coins and amounts are made up. Set SOLANA_RPC_URL on the server to index mainnet.' }));
   else if (S.coinsState === 'loading') b.appendChild(h('div', { class: 'banner', text: 'Dev totals are live. Coin links are still loading, which can take several minutes after a restart.' }));
   else if (S.coinsState === 'failed') b.appendChild(h('div', { class: 'banner', text: 'Dev totals are live. Coin links could not be loaded this time.' }));
@@ -389,7 +494,7 @@ function load() {
     })
     .catch(function (err) { if (!S) app.replaceChildren(h('p', { class: 'empty', text: err.message })); });
 }
-load();
+loadMe().then(load);
 setInterval(load, 30000);
 </script>
 </body>

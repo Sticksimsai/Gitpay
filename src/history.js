@@ -9,13 +9,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** What one transaction did to a vault: lamports credited per coin, plus any other deposit. */
 function readPayouts(tx, vault) {
-  const out = { byMint: new Map(), other: 0 };
+  const out = { byMint: new Map(), other: 0, claims: [] };
   if (!tx || !tx.meta || tx.meta.err) return out;
   const loaded = tx.meta.loadedAddresses || { writable: [], readonly: [] };
   const keys = [...tx.transaction.message.accountKeys, ...loaded.writable, ...loaded.readonly];
   let credited = 0;
   for (const inner of tx.meta.innerInstructions || []) {
     for (const ix of inner.instructions) {
+      if (keys[ix.programIdIndex] === L.PFEE_PROGRAM_ID) {
+        const c = L.decodeClaimedEvent(Buffer.from(bs58.decode(ix.data)));
+        if (c && c.isSol && c.vault === vault && c.amount > 0) {
+          out.claims.push({ at: c.at, sol: c.amount / LAMPORTS, recipient: c.recipient, tx: tx.transaction.signatures ? tx.transaction.signatures[0] : null });
+        }
+        continue;
+      }
       if (keys[ix.programIdIndex] !== L.PUMP_PROGRAM_ID) continue;
       const ev = L.decodeDistributeEvent(Buffer.from(bs58.decode(ix.data)));
       if (!ev || !ev.isSol) continue;
@@ -71,12 +78,44 @@ class PayoutHistory {
     return null;
   }
 
+  /** The vault as it is on-chain right now, shared between callers for a few seconds. */
+  async live(vault) {
+    this.liveCache = this.liveCache || new Map();
+    const hit = this.liveCache.get(vault);
+    if (hit && Date.now() - hit.at < 8000) return hit.value;
+    const value = (async () => {
+      const r = await this.call('getAccountInfo', [vault, { encoding: 'base64', commitment: 'confirmed' }]);
+      if (!r || !r.value) return null;
+      const data = Buffer.from(r.value.data[0], 'base64');
+      const d = L.decodeSocialFeePda(vault, data);
+      if (!d) return null;
+      if (!this.rent) this.rent = new Map();
+      if (!this.rent.has(data.length)) this.rent.set(data.length, await this.call('getMinimumBalanceForRentExemption', [data.length]));
+      return { readySol: Math.max(0, r.value.lamports - this.rent.get(data.length)) / LAMPORTS, claimedSol: Number(d.totalClaimed) / LAMPORTS, lastClaimed: Number(d.lastClaimed) || null };
+    })();
+    this.liveCache.set(vault, { at: Date.now(), value });
+    if (this.liveCache.size > 500) this.liveCache.delete(this.liveCache.keys().next().value);
+    value.catch(() => this.liveCache.delete(vault));
+    return value;
+  }
+
+  /** The newest claim on a vault, looked up directly so a dev sees it within seconds. */
+  async latestClaim(vault) {
+    const sigs = await this.call('getSignaturesForAddress', [vault, { limit: 15 }]);
+    for (const s of sigs) {
+      if (s.err) continue;
+      const claims = readPayouts(await this.getTx(s.signature), vault).claims;
+      if (claims.length) return { ...claims[0], tx: s.signature };
+    }
+    return null;
+  }
+
   /** Queues a vault. `front` puts one somebody is looking at ahead of the background ones. */
   request(devId, vault, front) {
     let job = this.jobs.get(devId);
     const stale = job && (job.state === 'done' || job.state === 'failed') && Date.now() - job.at > (job.state === 'done' ? 600000 : 60000);
     if (!job) {
-      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), other: 0, capped: false, missed: [], retries: 0 };
+      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), other: 0, capped: false, missed: [], retries: 0, claims: [] };
       this.jobs.set(devId, job);
       this.queue[front ? 'unshift' : 'push'](job);
     } else if (stale) {
@@ -97,7 +136,7 @@ class PayoutHistory {
     while (this.queue.length) {
       const job = this.queue.shift();
       try {
-        if (await this.run(job)) { job.state = 'done'; job.at = Date.now(); console.log(`[history] ${job.devId}: ${job.found} transactions, ${job.paid.size} coins, ${job.missed.length} unreadable`); }
+        if (await this.run(job)) { job.state = 'done'; job.at = Date.now(); console.log(`[history] ${job.devId}: ${job.found} transactions, ${job.paid.size} coins, ${job.missed.length} unreadable, ${job.claims.length} claims totalling ${job.claims.reduce((a, c) => a + c.sol, 0).toFixed(6)} SOL`); }
       } catch (err) {
         job.state = 'failed'; job.at = Date.now();
         console.warn(`[history] ${job.devId} stopped at ${job.read}/${job.found}: ${err.message}`);
@@ -135,6 +174,7 @@ class PayoutHistory {
         const p = readPayouts(tx, job.vault);
         for (const [mint, v] of p.byMint) job.paid.set(mint, (job.paid.get(mint) || 0) + v);
         job.other += p.other;
+        job.claims.push(...p.claims);
         job.read++;
       }
       if (this.slow) await sleep(260);

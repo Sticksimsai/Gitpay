@@ -175,3 +175,63 @@ test('retries transactions the RPC returns empty, and reports what stays missing
   assert.equal(job.missed.length, 0);
   assert.equal(h.view(job).otherSol, 2);
 });
+
+test('sign-in checks state, stores only identity, and rejects tampering', async () => {
+  const express = require('express');
+  const { createAuth } = require('../src/auth');
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    const body = url.includes('access_token') ? { access_token: 'gho_secret' } : url.endsWith('/user') ? { id: 900001, login: 'sample-dev' } : [{ id: 77 }];
+    return { ok: true, json: async () => body };
+  };
+  const auth = createAuth({ clientId: 'id', clientSecret: 'sec', sessionSecret: 'k', publicUrl: 'https://x.test', fetchImpl });
+  const app = express();
+  auth.mount(app);
+  app.get('/who', (req, res) => res.json(auth.user(req)));
+  const srv = app.listen(0);
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const go = (path, cookie, method = 'GET') => fetch(base + path, { method, redirect: 'manual', headers: cookie ? { cookie } : {} });
+  try {
+    const start = await go('/auth/github');
+    const to = new URL(start.headers.get('location'));
+    assert.equal(to.host, 'github.com');
+    assert.equal(to.searchParams.get('redirect_uri'), 'https://x.test/auth/callback');
+    assert.equal(to.searchParams.get('scope'), null);
+    const stateCookie = start.headers.getSetCookie()[0].split(';')[0];
+    const state = to.searchParams.get('state');
+
+    assert.match((await go('/auth/callback?code=c&state=wrong', stateCookie)).headers.get('location'), /signin-failed/);
+    assert.match((await go(`/auth/callback?code=c&state=${state}`)).headers.get('location'), /signin-failed/);
+    assert.equal(calls.length, 0);
+
+    const done = await go(`/auth/callback?code=c&state=${state}`, stateCookie);
+    assert.equal(done.headers.get('location'), '/#/me');
+    const raw = done.headers.getSetCookie().find((c) => c.startsWith('gp_session='));
+    assert.match(raw, /HttpOnly; SameSite=Lax/);
+    assert.match(raw, /Secure/);
+    const session = raw.split(';')[0];
+    assert.ok(!Buffer.from(session.split('=')[1].split('.')[0], 'base64url').toString().includes('gho_secret'));
+    assert.deepEqual(await (await go('/who', session)).json(), { id: '900001', login: 'sample-dev', orgs: ['77'] });
+    assert.equal(await (await go('/who', session.slice(0, -2) + 'xx')).json(), null);
+    // A state cookie must not pass as a session.
+    assert.equal(await (await go('/who', stateCookie.replace('gp_state', 'gp_session'))).json(), null);
+  } finally { srv.close(); }
+});
+
+test('reads a claim receipt', () => {
+  const bs58 = require('bs58');
+  const { readPayouts } = require('../src/history');
+  const vault = L.socialVaultAddress('583231', 2), wallet = Keypair.generate().publicKey, authority = Keypair.generate().publicKey;
+  const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  const id = Buffer.from('583231'), len = Buffer.alloc(4); len.writeUInt32LE(id.length);
+  const DISC = require('fs').readFileSync(require.resolve('../src/layout'), 'utf8').match(/CLAIMED_EVENT = Buffer\.from\((\[[^\]]+\])\)/)[1];
+  const data = Buffer.concat([Buffer.from([228, 69, 165, 46, 81, 203, 154, 29]), Buffer.from(JSON.parse(DISC)), u64(1798000000), len, id, Buffer.from([2]),
+    vault.toBuffer(), wallet.toBuffer(), authority.toBuffer(), u64(25e8), u64(25e8), u64(25e8), u64(0), u64(25e8),
+    new (require('@solana/web3.js').PublicKey)(L.WSOL).toBuffer(), u64(0)]);
+  const p = readPayouts({
+    transaction: { signatures: ['sig'], message: { accountKeys: [vault.toBase58(), L.PFEE_PROGRAM_ID] } },
+    meta: { err: null, preBalances: [3e9, 0], postBalances: [5e8, 0], innerInstructions: [{ instructions: [{ programIdIndex: 1, data: bs58.encode(data) }] }] },
+  }, vault.toBase58());
+  assert.deepEqual(p.claims, [{ at: 1798000000, sol: 2.5, recipient: wallet.toBase58(), tx: 'sig' }]);
+});

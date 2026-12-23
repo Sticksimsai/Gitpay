@@ -5,6 +5,7 @@ const { runIndex, lookupLogin, nameCoins } = require('./indexer');
 const { listRows, coinsOf } = require('./query');
 const { demoSnapshot } = require('./demo');
 const { PayoutHistory } = require('./history');
+const { createAuth } = require('./auth');
 
 const PORT = process.env.PORT || 3000;
 const RPC_URL = process.env.SOLANA_RPC_URL || '';
@@ -13,6 +14,13 @@ const REFRESH_MS = Math.max(60, Number(process.env.REFRESH_SECONDS) || 600) * 10
 
 const history = DEMO ? null : new PayoutHistory(RPC_URL);
 const PRELOAD = 25; // biggest vaults read in the background, so their pages open complete
+
+const { GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET } = process.env;
+const GITHUB_AUTH = process.env.GITHUB_TOKEN || (GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET ? `${GITHUB_CLIENT_ID}:${GITHUB_CLIENT_SECRET}` : '');
+const auth = createAuth({
+  clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET, sessionSecret: process.env.SESSION_SECRET,
+  publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL,
+});
 
 let snapshot = null;
 let lastError = null;
@@ -35,7 +43,7 @@ async function refresh() {
   running = true;
   try {
     if (DEMO) publish({ ...demoSnapshot(), coinsState: 'ready' });
-    else await runIndex({ rpcUrl: RPC_URL, githubToken: process.env.GITHUB_TOKEN, publish });
+    else await runIndex({ rpcUrl: RPC_URL, githubToken: GITHUB_AUTH, publish });
     lastError = null;
     if (history) [...snapshot.devs].sort((a, b) => b.totalSol - a.totalSol).slice(0, PRELOAD).forEach((d) => history.request(d.id, d.vault, false));
   } catch (err) {
@@ -52,6 +60,8 @@ app.use((req, res, next) => {
   res.set('Referrer-Policy', 'no-referrer');
   next();
 });
+
+auth.mount(app);
 
 app.use('/api', (req, res, next) => {
   if (!snapshot) return res.status(503).json({ error: lastError ? 'The first index failed. It will retry shortly.' : 'First index is still running. Try again in a minute.' });
@@ -82,7 +92,7 @@ app.get('/api/dev/:key', async (req, res) => {
   if (!dev && !snapshot.demo) {
     if (!lookups.has(key)) {
       try {
-        const u = await lookupLogin(key, process.env.GITHUB_TOKEN);
+        const u = await lookupLogin(key, GITHUB_AUTH);
         lookups.set(key, u);
       } catch (err) {
         if (!/ 404/.test(err.message)) return res.status(503).json({ error: 'GitHub is limiting lookups right now. Try again later.' });
@@ -107,6 +117,54 @@ app.get('/api/dev/:key', async (req, res) => {
   payouts.untracedSol = job ? Math.max(0, dev.unclaimedSol + dev.claimedSol - payouts.paidSol - payouts.otherSol) : 0;
   const top = Math.min(100, Math.max(1, Number.parseInt(req.query.top, 10) || 100));
   res.json({ dev, coins: coins.slice(0, top), payouts });
+});
+
+// ---- Signed-in devs ----
+const myVaults = (user) => snapshot.devs.filter((d) => d.id === user.id || user.orgs.includes(d.id)).sort((a, b) => (b.id === user.id) - (a.id === user.id) || b.totalSol - a.totalSol);
+
+app.get('/api/me', (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const user = auth.user(req);
+  res.json({ enabled: auth.enabled, user: user && { id: user.id, login: user.login }, vaults: user ? myVaults(user) : [] });
+});
+
+function ownVault(req, res) {
+  res.set('Cache-Control', 'private, no-store');
+  const user = auth.user(req);
+  if (!user) { res.status(401).json({ error: 'Sign in with GitHub first' }); return null; }
+  const dev = myVaults(user).find((d) => d.id === req.params.id);
+  if (!dev) { res.status(403).json({ error: 'That vault is not yours' }); return null; }
+  return dev;
+}
+
+// Polled while a dev claims on Pump. `since` is the claimed total the page started from.
+app.get('/api/me/vault/:id', async (req, res) => {
+  const dev = ownVault(req, res);
+  if (!dev) return;
+  try {
+    const live = history ? await history.live(dev.vault) : { readySol: dev.unclaimedSol, claimedSol: dev.claimedSol, lastClaimed: dev.lastClaimed };
+    if (!live) return res.status(502).json({ error: 'Could not read the vault' });
+    const since = Number(req.query.since);
+    const claim = history && Number.isFinite(since) && live.claimedSol > since + 1e-9 ? await history.latestClaim(dev.vault) : null;
+    if (claim) {
+      const job = history.jobs.get(dev.id);
+      if (job) job.at = 0; // re-read now, so the receipts file includes this claim
+      history.request(dev.id, dev.vault, true);
+    }
+    res.json({ ...live, claim });
+  } catch { res.status(502).json({ error: 'Could not read the vault' }); }
+});
+
+app.get('/api/me/receipts/:id.csv', (req, res) => {
+  const dev = ownVault(req, res);
+  if (!dev) return;
+  const job = history && history.request(dev.id, dev.vault, true);
+  if (job && job.state !== 'done' && job.state !== 'updating') return res.status(503).json({ error: 'Still reading your claims. Try again in a few minutes.' });
+  const rows = (job ? job.claims : []).slice().sort((a, b) => a.at - b.at)
+    .map((c) => [new Date(c.at * 1000).toISOString(), c.sol.toFixed(9), c.recipient, c.tx].join(','));
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="gitpay-claims-${dev.id}.csv"`);
+  res.send(['date_utc,sol,received_by_wallet,transaction', ...rows].join('\n') + '\n');
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));
