@@ -211,7 +211,7 @@ function drawList() {
   var list, n = 0;
   if (ui.tab === 'coins') {
     list = h('div', { class: 'list coins' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { text: 'Fees go to' }),
-      th('Share', 'share'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Undistributed', 'pending'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+      th('Share', 'share'), th('On the way', 'pending'), th('Dev unclaimed', 'waiting'), th('Dev claimed', 'claimed'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
     data.rows.forEach(function (c) {
       var d = c.dev;
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
@@ -220,23 +220,23 @@ function drawList() {
         h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
           h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.coinCount + (d.coinCount === 1 ? ' coin pays' : ' coins pay') + ' this vault' }))),
         h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }),
-        num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'), num(c.pendingSol, 'Undistributed'), pill(d.status),
+        num(c.pendingSol, 'On the way'), num(d.totalSol, 'Dev unclaimed'), num(d.claimedSol, 'Dev claimed'), pill(d.status),
         h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
     });
   } else {
     list = h('div', { class: 'list devs' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'GitHub account' }),
-      th('Coins', 'coins'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+      th('Coins', 'coins'), th('Unclaimed', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
     data.rows.forEach(function (d) {
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
         h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
           h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.org ? 'Organization' : 'GitHub account' }), copyChip(d.vault, 'vault address'))),
         h('div', { class: 'num', 'data-k': 'Coins', text: S.coinsState === 'loading' && !d.coinCount ? '…' : String(d.coinCount) }),
-        num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'),
+        num(d.totalSol, 'Unclaimed'), num(d.claimedSol, 'Claimed'),
         h('div', { class: 'num' + (d.lastClaimed ? '' : ' zero'), 'data-k': 'Last claim', text: day(d.lastClaimed) }), pill(d.status),
         h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
     });
   }
-  if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match' + (ui.min !== '0' ? ' with ' + ui.min + '+ SOL waiting' : '') + '. ',
+  if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match' + (ui.min !== '0' ? ' with ' + ui.min + '+ SOL unclaimed' : '') + '. ',
     /^[A-Za-z0-9-]{1,39}$/.test(ui.q) ? h('a', { href: '#/gh/' + encodeURIComponent(ui.q), text: 'Look up @' + ui.q + ' on GitHub' }) : null));
   var foot = h('div', { style: 'display:flex;align-items:center;gap:14px;margin-top:12px' },
     h('span', { class: 'upd', text: 'Showing ' + n.toLocaleString('en-US') + ' of ' + data.total.toLocaleString('en-US') }),
@@ -250,12 +250,12 @@ function explorer() {
     h('span', { class: 'tag' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), S.demo ? 'Demo data' : 'Live on Solana'),
     h('h1', null, h('span', { text: 'GitHub Creator Fees' })),
     h('h2', { text: 'Pump.fun Fee Tracker' }),
-    h('p', null, 'Every coin on ', h('b', { text: 'Pump.fun' }), ' that routes its creator fees to a GitHub account: what the dev has claimed and what is still waiting in the vault.'),
+    h('p', null, 'Every coin on ', h('b', { text: 'Pump.fun' }), ' that routes its creator fees to a GitHub account: what each dev has claimed, and what is still theirs to claim.'),
     h('div', { class: 'tiles' },
-      tile('Waiting to be claimed', sol(t.unclaimedSol) + ' SOL', usd(t.unclaimedSol), true),
+      tile('Unclaimed', sol(t.unclaimedSol + t.pendingSol) + ' SOL', usd(t.unclaimedSol + t.pendingSol), true),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
-      tile('Vaults holding 1+ SOL', t.devsHolding.toLocaleString('en-US'), 'of ' + t.devs.toLocaleString('en-US') + ' · ' + t.devsClaimed.toLocaleString('en-US') + ' devs have claimed'),
-      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), t.pendingChecked ? sol(t.pendingSol) + ' SOL undistributed' + (t.pendingChecked < t.coins ? ' in the ' + t.pendingChecked.toLocaleString('en-US') + ' checked' : '') : null))));
+      tile('Devs with 1+ SOL unclaimed', t.devsHolding.toLocaleString('en-US'), 'of ' + t.devs.toLocaleString('en-US') + ' · ' + t.devsClaimed.toLocaleString('en-US') + ' devs have claimed'),
+      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), 'paying ' + t.devs.toLocaleString('en-US') + ' GitHub accounts'))));
 
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
     oninput: function (e) { ui.q = e.target.value.trim(); clearTimeout(ui.t); ui.t = setTimeout(fetchList, 250); } });
@@ -270,15 +270,15 @@ function explorer() {
   var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' });
   ['devs', 'coins'].forEach(function (tab) {
     seg.appendChild(h('button', { type: 'button', 'aria-pressed': ui.tab === tab ? 'true' : 'false', 'data-tab': tab, text: tab === 'coins' ? 'Coins' : 'Devs', onclick: function () {
-      ui.tab = tab; ui.sort = 'waiting';
+      ui.tab = tab; ui.sort = tab === 'coins' ? 'pending' : 'waiting';
       Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tab') === tab ? 'true' : 'false'); });
       fetchList();
     } }));
   });
-  frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Min holding', min), h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
+  frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Min unclaimed', min), h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
   listBox = h('div');
   frag.appendChild(listBox);
-  frag.appendChild(h('p', { class: 'note', text: 'Waiting and Claimed are totals for the dev\u2019s vault across every coin that pays into it, because Pump keeps one vault per GitHub account. Claimed is the vault\u2019s own on-chain counter, which may also include SOL sent to the vault directly rather than earned as fees. Undistributed is this coin\u2019s share of fees still in the coin\u2019s own fee vault.' }));
+  frag.appendChild(h('p', { class: 'note', text: 'Unclaimed is everything a dev can still collect: what is already in their vault plus fees on the way from their coins. Pump keeps one vault per GitHub account, so claimed and unclaimed are per dev, not per coin. On the way is the dev\u2019s share of fees still inside one coin; n/a means not checked yet. Claimed is the vault\u2019s own on-chain counter, which may include SOL sent to it directly.' }));
   return frag;
 }
 
@@ -287,12 +287,11 @@ function vaultPage(d, coins, message) {
   listBox = null;
   frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
   if (!d) { frag.appendChild(h('div', { class: 'empty', text: message })); return frag; }
-  var known = coins.filter(function (c) { return c.pendingSol !== null; });
-  var pending = known.length ? sol(known.reduce(function (a, c) { return a + c.pendingSol; }, 0)) + ' SOL' : 'Not checked';
   var tiles = h('div', { class: 'tiles' },
-    tile('Waiting in vault', sol(d.unclaimedSol) + ' SOL', usd(d.unclaimedSol), true),
-    tile('Claimed so far', sol(d.claimedSol) + ' SOL', 'Last claim: ' + day(d.lastClaimed)),
-    tile('Undistributed', pending, 'Moves to the vault when fees are distributed'));
+    tile('Total unclaimed', sol(d.totalSol) + ' SOL', usd(d.totalSol), true),
+    tile('Ready to claim now', sol(d.unclaimedSol) + ' SOL', 'Already in the dev\u2019s vault'),
+    tile('On the way', sol(d.pendingSol) + ' SOL', 'Earned, but not paid into the vault yet'),
+    tile('Already claimed', sol(d.claimedSol) + ' SOL', 'Last claim: ' + day(d.lastClaimed)));
   if (d.stableUnclaimed) tiles.appendChild(tile('USDC waiting', d.stableUnclaimed.toFixed(2)));
   frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
     h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
@@ -301,12 +300,12 @@ function vaultPage(d, coins, message) {
     tiles));
 
   var list = h('div', { class: 'list mine', style: 'margin-top:20px' },
-    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'Undistributed' }), h('div', { class: 'r', text: 'Trade' })));
+    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'On the way ↓' }), h('div', { class: 'r', text: 'Trade' })));
   coins.forEach(function (c, i) {
     list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(i + 1) }),
       h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
         h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
-      h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }), num(c.pendingSol, 'Undistributed'),
+      h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }), num(c.pendingSol, 'On the way'),
       h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
   });
   if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));

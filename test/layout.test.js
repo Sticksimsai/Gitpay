@@ -69,6 +69,7 @@ test('demo snapshot is consistent', () => {
   const dev = s.devs.find((d) => d.login === 'sample-dev');
   assert.equal(dev.status, 'unclaimed');
   assert.equal(dev.coinCount, 3);
+  assert.ok(Math.abs(dev.totalSol - (41.8 + 2.32)) < 1e-6);
   assert.ok(Math.abs(s.totals.unclaimedSol - s.devs.reduce((a, d) => a + d.unclaimedSol, 0)) < 1e-9);
   const queue = s.coins.find((c) => s.meta.get(c.mint).symbol === 'QUEUE');
   assert.ok(Math.abs(queue.pendingSol - 1.9) < 1e-6);
@@ -109,4 +110,12 @@ test('stays quick with 170,000 coins', () => {
   const r = listRows(big, { tab: 'coins', q: 'sample-dev', offset: 100 });
   assert.equal(r.rows.length, 100);
   assert.ok(performance.now() - t < 1000);
+});
+
+test('both lists rank highest first by default', () => {
+  const { listRows } = require('../src/query');
+  const s = demoSnapshot();
+  const down = (xs) => xs.every((x, i) => i === 0 || xs[i - 1] >= x);
+  assert.ok(down(listRows(s, { tab: 'devs' }).rows.map((d) => d.totalSol)));
+  assert.ok(down(listRows(s, { tab: 'coins' }).rows.map((c) => c.pendingSol)));
 });

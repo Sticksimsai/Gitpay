@@ -9,11 +9,11 @@ function statusMatches(status, want) {
 }
 
 const DEV_SORT = {
-  waiting: (d) => d.unclaimedSol, claimed: (d) => d.claimedSol,
+  waiting: (d) => d.totalSol, claimed: (d) => d.claimedSol,
   coins: (d) => d.coinCount, last: (d) => d.lastClaimed || 0,
 };
 const COIN_SORT = {
-  waiting: (c, d) => d.unclaimedSol, claimed: (c, d) => d.claimedSol,
+  waiting: (c, d) => d.totalSol, claimed: (c, d) => d.claimedSol,
   pending: (c) => (c.pendingSol === null ? -1 : c.pendingSol), share: (c) => c.shareBps,
 };
 
@@ -23,7 +23,7 @@ function ordered(snapshot, tab, sort) {
   let cache = orders.get(snapshot);
   if (!cache) orders.set(snapshot, cache = { byId: new Map(snapshot.devs.map((d) => [d.id, d])) });
   const table = tab === 'devs' ? DEV_SORT : COIN_SORT;
-  const key = Object.hasOwn(table, sort || '') ? sort : 'waiting';
+  const key = Object.hasOwn(table, sort || '') ? sort : (tab === 'devs' ? 'waiting' : 'pending');
   const slot = `${tab}:${key}`;
   if (!cache[slot]) {
     const f = table[key];
@@ -52,7 +52,7 @@ function listRows(snapshot, { tab, status, sort, q, min, offset, limit } = {}) {
   let total = 0;
   for (const r of rows) {
     const d = isDevs ? r : byId.get(r.devId);
-    if (d.unclaimedSol < least || !statusMatches(d.status, status)) continue;
+    if (d.totalSol < least || !statusMatches(d.status, status)) continue;
     if (needle) {
       let hay = `${d.login || ''} ${d.id}`;
       if (isDevs) hay += ` ${d.vault}`;

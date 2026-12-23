@@ -203,7 +203,7 @@ async function loadSolUsd() {
 }
 
 function devStatus(d) {
-  const waiting = d.unclaimedSol >= 0.001 || d.stableUnclaimed >= 0.01;
+  const waiting = d.totalSol >= 0.001 || d.stableUnclaimed >= 0.01;
   const claimed = d.claimedSol > 0 || d.stableClaimed > 0;
   if (waiting && !claimed) return 'unclaimed';
   if (waiting && claimed) return 'partial';
@@ -214,7 +214,11 @@ function devStatus(d) {
 /** Shapes raw rows into the snapshot the API serves. Shared with demo mode. */
 function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
   const counts = new Map();
-  for (const c of coins) counts.set(c.devId, (counts.get(c.devId) || 0) + 1);
+  const onTheWay = new Map();
+  for (const c of coins) {
+    counts.set(c.devId, (counts.get(c.devId) || 0) + 1);
+    if (c.pendingSol) onTheWay.set(c.devId, (onTheWay.get(c.devId) || 0) + c.pendingSol);
+  }
   const devs = vaults.map((v) => {
     const who = logins[v.id] || {};
     const d = {
@@ -225,6 +229,9 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
       stableUnclaimed: stable.get(v.vault) || 0, stableClaimed: v.stableClaimed,
       lastClaimed: v.lastClaimed, coinCount: counts.get(v.id) || 0,
     };
+    // unclaimedSol is in the vault now; pendingSol is still inside the coins. Both are the dev's.
+    d.pendingSol = onTheWay.get(v.id) || 0;
+    d.totalSol = d.unclaimedSol + d.pendingSol;
     d.status = devStatus(d);
     return d;
   });
@@ -236,7 +243,7 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
       unclaimedSol: sum(devs, (d) => d.unclaimedSol), claimedSol: sum(devs, (d) => d.claimedSol),
       pendingSol: sum(coins, (c) => c.pendingSol || 0),
       pendingChecked: coins.filter((c) => c.pendingSol !== null).length,
-      devsHolding: devs.filter((d) => d.unclaimedSol >= 1).length,
+      devsHolding: devs.filter((d) => d.totalSol >= 1).length,
       devsUnclaimed: devs.filter((d) => d.status === 'unclaimed').length,
       devsClaimed: devs.filter((d) => d.status === 'claimed' || d.status === 'partial').length,
     },
@@ -269,11 +276,15 @@ async function runIndex({ rpcUrl, githubToken, publish }) {
   if (first) publish({ ...assemble(base), coinsState: 'loading' });
 
   base.stable = await loadStableBalances(conn, vaults, gap);
-  let coinsState = 'ready';
+  let coinsState = 'ready', rescanned = false;
   if (Date.now() - coinState.at > COIN_SCAN_MS) {
     try {
       const r = await loadSharingConfigs(conn, vaults, gap);
+      // Keep the last known amounts until this run re-checks them.
+      const known = new Map(coinState.coins.map((c) => [c.sc + c.devId, c.pendingSol]));
+      for (const c of r.coins) c.pendingSol = known.get(c.sc + c.devId) ?? null;
       coinState = { coins: r.coins, at: Date.now(), failed: r.failed };
+      rescanned = true;
     } catch (err) {
       console.error('[indexer] coin scan failed:', err.message);
       if (first) coinsState = 'failed';
@@ -283,8 +294,17 @@ async function runIndex({ rpcUrl, githubToken, publish }) {
   base.coins = coinState.coins;
   if (first && base.coins.length) publish({ ...assemble(base), coinsState });
   await loadTokenMeta(conn, rpcUrl, topCoins(base.coins, vaults, MAX_NAMED).map((c) => c.mint), gap);
-  await loadPending(conn, topCoins(base.coins, vaults, MAX_PENDING), gap);
+  const ranked = topCoins(base.coins, vaults, base.coins.length);
+  await loadPending(conn, ranked.slice(0, MAX_PENDING), gap);
   publish({ ...assemble(base), coinsState });
+  if (rescanned) {
+    // Once an hour, check every coin that pays a vault holding 1+ SOL, so those totals are complete.
+    const big = new Set(vaults.filter((v) => v.unclaimedLamports >= LAMPORTS).map((v) => v.id));
+    const rest = ranked.slice(MAX_PENDING).filter((c) => big.has(c.devId));
+    await loadPending(conn, rest, gap);
+    console.log(`[indexer] ${rest.length} more coins checked for fees on the way`);
+    publish({ ...assemble(base), coinsState });
+  }
 }
 
 let naming = null;

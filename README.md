@@ -21,11 +21,11 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 
 | Figure | Source |
 |---|---|
-| Waiting in vault | Lamport balance of the dev's `SocialFeePda`, minus rent |
+| Ready to claim now | Lamport balance of the dev's `SocialFeePda`, minus rent |
 | Claimed | `total_claimed` stored in that account |
 | USDC waiting | The vault's USDC token account. `total_stable_claimed` is not shown: its units are unconfirmed and some values look implausible |
 | Coin to dev link and share | `SharingConfig` accounts whose shareholders include a GitHub vault |
-| Not yet distributed | The coin's creator vault balance times the dev's share |
+| On the way | The coin's creator vault balance times the dev's share |
 | Username | GitHub's API, from the numeric id stored in the vault (cached in `data/`) |
 | Coin name, ticker, image | The RPC's DAS `getAssetBatch`, where offered |
 
@@ -33,9 +33,9 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 
 - **GitHub's platform code (2) is not in the IDL.** Every vault is re-derived from its seeds and dropped on mismatch.
 - **Claimed and waiting are per dev, not per coin.** Pump keeps one vault per GitHub account. Splitting it by coin needs each coin's distribution history.
-- **Not yet distributed covers the bonding-curve vault only.** Fees still on the AMM side are not counted until swept.
+- **On the way covers the bonding-curve vault only.** Fees still on the AMM side are not counted until swept.
 - **The coin scan is heavy.** It reads fee-sharing configs in 256 slices, once an hour. Solana's public RPC throttles it, so a private RPC is faster and more reliable.
-- **Undistributed is checked for 10,000 coins only,** those paying the biggest vaults. Others show n/a.
+- **On the way is checked for coins paying the biggest vaults** every refresh, and for all coins paying 1+ SOL vaults once an hour. Others show n/a.
 - **Usernames fill in over time.** Without `GITHUB_TOKEN`, GitHub allows about 60 lookups an hour. Unnamed accounts show by GitHub id, and searching a username looks it up directly.
 - **Coin images need an RPC with the DAS API.** Names and tickers fall back to on-chain metadata.
 - **Cash-out is a placeholder.** No payout partner is wired in.
