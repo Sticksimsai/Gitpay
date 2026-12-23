@@ -157,3 +157,21 @@ test('a coin list ranks by earnings and keeps coins that stopped paying', () => 
   assert.equal(rows[1].mint, 'gone');
   assert.equal(rows[1].past, true);
 });
+
+test('retries transactions the RPC returns empty, and reports what stays missing', async () => {
+  const { PayoutHistory } = require('../src/history');
+  const h = new PayoutHistory('http://127.0.0.1:1');
+  const seen = {};
+  h.call = async (method, params) => {
+    if (method === 'getSignaturesForAddress') return [{ signature: 'a', err: null }, { signature: 'b', err: null }, { signature: 'x', err: {} }];
+    seen[params[0]] = (seen[params[0]] || 0) + 1;
+    if (params[0] === 'a' && seen.a < 3) return null;
+    return { transaction: { message: { accountKeys: ['V'] } }, meta: { err: null, preBalances: [0], postBalances: [1e9], innerInstructions: [] } };
+  };
+  const job = h.request('1', 'V', true);
+  while (job.state !== 'done') await new Promise((r) => setTimeout(r, 50));
+  assert.equal(job.found, 2);
+  assert.equal(job.read, 2);
+  assert.equal(job.missed.length, 0);
+  assert.equal(h.view(job).otherSol, 2);
+});

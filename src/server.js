@@ -103,7 +103,10 @@ app.get('/api/dev/:key', async (req, res) => {
     coins = coinsOf(snapshot, dev.id, 100, paid);
   }
   const payouts = job ? history.view(job) : { state: 'done', read: 1, found: 1, capped: false, otherSol: 0 };
-  res.json({ dev, coins, payouts });
+  // What reached the vault, less what was traced: shown, never hidden.
+  payouts.untracedSol = job ? Math.max(0, dev.unclaimedSol + dev.claimedSol - payouts.paidSol - payouts.otherSol) : 0;
+  const top = Math.min(100, Math.max(1, Number.parseInt(req.query.top, 10) || 100));
+  res.json({ dev, coins: coins.slice(0, top), payouts });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));

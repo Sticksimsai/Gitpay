@@ -61,12 +61,22 @@ class PayoutHistory {
     }
   }
 
+  /** The public RPC sometimes answers "no such transaction" for one it has just listed, so ask again. */
+  async getTx(sig) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const tx = await this.call('getTransaction', [sig, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]);
+      if (tx) return tx;
+      await sleep(500 * (attempt + 1));
+    }
+    return null;
+  }
+
   /** Queues a vault. `front` puts one somebody is looking at ahead of the background ones. */
   request(devId, vault, front) {
     let job = this.jobs.get(devId);
     const stale = job && (job.state === 'done' || job.state === 'failed') && Date.now() - job.at > (job.state === 'done' ? 600000 : 60000);
     if (!job) {
-      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), other: 0, capped: false };
+      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), other: 0, capped: false, missed: [], retries: 0 };
       this.jobs.set(devId, job);
       this.queue[front ? 'unshift' : 'push'](job);
     } else if (stale) {
@@ -87,7 +97,7 @@ class PayoutHistory {
     while (this.queue.length) {
       const job = this.queue.shift();
       try {
-        if (await this.run(job)) { job.state = 'done'; job.at = Date.now(); console.log(`[history] ${job.devId}: ${job.found} transactions, ${job.paid.size} coins`); }
+        if (await this.run(job)) { job.state = 'done'; job.at = Date.now(); console.log(`[history] ${job.devId}: ${job.found} transactions, ${job.paid.size} coins, ${job.missed.length} unreadable`); }
       } catch (err) {
         job.state = 'failed'; job.at = Date.now();
         console.warn(`[history] ${job.devId} stopped at ${job.read}/${job.found}: ${err.message}`);
@@ -118,9 +128,10 @@ class PayoutHistory {
       const next = this.queue[0];
       if (next && next.front && next !== job) { next.front = false; this.queue.splice(1, 0, job); return false; }
       const batch = job.pending.slice(-width);
-      const txs = await Promise.all(batch.map((s) => this.call('getTransaction', [s, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }])));
+      const txs = await Promise.all(batch.map((s) => this.getTx(s)));
       job.pending.length -= batch.length;
-      for (const tx of txs) {
+      for (const [i, tx] of txs.entries()) {
+        if (!tx) { job.missed.push(batch[i]); job.read++; continue; }
         const p = readPayouts(tx, job.vault);
         for (const [mint, v] of p.byMint) job.paid.set(mint, (job.paid.get(mint) || 0) + v);
         job.other += p.other;
@@ -128,14 +139,22 @@ class PayoutHistory {
       }
       if (this.slow) await sleep(260);
     }
-    job.pending = null; job.newest = job.top;
+    if (job.missed.length && job.retries < 3) {
+      // One more pass over the ones that never came back.
+      job.retries++;
+      job.pending = job.missed; job.missed = [];
+      job.read -= job.pending.length;
+      await sleep(3000);
+      return this.run(job);
+    }
+    job.pending = null; job.newest = job.top; job.retries = 0;
     return true;
   }
 
   view(job) {
     let sum = 0;
     for (const v of job.paid.values()) sum += v;
-    return { state: job.state, read: job.read, found: job.found, capped: job.capped, paidSol: sum / LAMPORTS, otherSol: job.other / LAMPORTS };
+    return { state: job.state, read: job.read, found: job.found, capped: job.capped, missed: job.missed.length, paidSol: sum / LAMPORTS, otherSol: job.other / LAMPORTS };
   }
 }
 

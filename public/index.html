@@ -317,6 +317,7 @@ function vaultPage(d, coins, message, pay) {
   });
   if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));
   if (done && pay.otherSol >= 0.01) list.appendChild(h('div', { class: 'empty', text: 'Plus ' + sol(pay.otherSol) + ' SOL sent to the vault directly, not from coin fees.' }));
+  if (done && pay.untracedSol >= 0.01 && pay.untracedSol > (d.unclaimedSol + d.claimedSol) * 0.001) list.appendChild(h('div', { class: 'empty', text: 'Another ' + sol(pay.untracedSol) + ' SOL reached the vault but could not be matched to a coin yet.' }));
   if (d.coinCount > coins.length && coins.length) list.appendChild(h('div', { class: 'empty', text: 'Showing the top ' + coins.length + ' of ' + d.coinCount.toLocaleString('en-US') + ' coins.' }));
   frag.appendChild(list);
 
