@@ -4,11 +4,15 @@ const express = require('express');
 const { runIndex, lookupLogin, nameCoins } = require('./indexer');
 const { listRows, coinsOf } = require('./query');
 const { demoSnapshot } = require('./demo');
+const { PayoutHistory } = require('./history');
 
 const PORT = process.env.PORT || 3000;
 const RPC_URL = process.env.SOLANA_RPC_URL || '';
 const DEMO = process.env.DEMO === '1' || !RPC_URL;
 const REFRESH_MS = Math.max(60, Number(process.env.REFRESH_SECONDS) || 600) * 1000;
+
+const history = DEMO ? null : new PayoutHistory(RPC_URL);
+const PRELOAD = 25; // biggest vaults read in the background, so their pages open complete
 
 let snapshot = null;
 let lastError = null;
@@ -19,6 +23,13 @@ function publish(next) {
   console.log(`[indexer] published ${next.totals.devs} GitHub vaults, ${next.totals.coins} coins (${next.coinsState})`);
 }
 
+/** Demo only: splits a made-up vault across its made-up coins. */
+function demoPaid(dev) {
+  const mine = snapshot.coins.filter((c) => c.devId === dev.id);
+  const parts = mine.map((c, i) => 1 / (i + 1)), all = parts.reduce((a, x) => a + x, 0);
+  return new Map(mine.map((c, i) => [c.mint, ((dev.unclaimedSol + dev.claimedSol) * parts[i] / all) * 1e9]));
+}
+
 async function refresh() {
   if (running) return;
   running = true;
@@ -26,6 +37,7 @@ async function refresh() {
     if (DEMO) publish({ ...demoSnapshot(), coinsState: 'ready' });
     else await runIndex({ rpcUrl: RPC_URL, githubToken: process.env.GITHUB_TOKEN, publish });
     lastError = null;
+    if (history) [...snapshot.devs].sort((a, b) => b.totalSol - a.totalSol).slice(0, PRELOAD).forEach((d) => history.request(d.id, d.vault, false));
   } catch (err) {
     lastError = 'The last refresh failed'; // keep serving the previous snapshot
     console.error('[indexer] refresh failed:', String(err.message).split(RPC_URL || '\0').join('[rpc]'));
@@ -83,12 +95,15 @@ app.get('/api/dev/:key', async (req, res) => {
     if (hit) dev = { ...hit, login: u.login };
   }
   if (!dev) return res.status(404).json({ error: 'No Pump.fun fee vault found for that GitHub account' });
-  let coins = coinsOf(snapshot, dev.id, 100);
+  const job = history && history.request(dev.id, dev.vault, true);
+  const paid = job ? job.paid : demoPaid(dev);
+  let coins = coinsOf(snapshot, dev.id, 100, paid);
   if (!DEMO && coins.some((c) => !c.symbol)) {
     await nameCoins(RPC_URL, coins.map((c) => c.mint));
-    coins = coinsOf(snapshot, dev.id, 100);
+    coins = coinsOf(snapshot, dev.id, 100, paid);
   }
-  res.json({ dev, coins });
+  const payouts = job ? history.view(job) : { state: 'done', read: 1, found: 1, capped: false, otherSol: 0 };
+  res.json({ dev, coins, payouts });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));

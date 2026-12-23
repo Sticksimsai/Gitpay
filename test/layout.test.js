@@ -119,3 +119,41 @@ test('both lists rank highest first by default', () => {
   assert.ok(down(listRows(s, { tab: 'devs' }).rows.map((d) => d.totalSol)));
   assert.ok(down(listRows(s, { tab: 'coins' }).rows.map((c) => c.pendingSol)));
 });
+
+test('credits a payout to its coin and spots direct deposits', () => {
+  const bs58 = require('bs58');
+  const { readPayouts } = require('../src/history');
+  const mint = Keypair.generate().publicKey, other = Keypair.generate().publicKey;
+  const vault = L.socialVaultAddress('583231', 2);
+  const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; };
+  const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  const count = Buffer.alloc(4); count.writeUInt32LE(2);
+  const head = Buffer.concat([Buffer.from([228, 69, 165, 46, 81, 203, 154, 29, 165, 55, 129, 112, 4, 179, 202, 40]), u64(1),
+    mint.toBuffer(), other.toBuffer(), other.toBuffer(), other.toBuffer(), count,
+    vault.toBuffer(), u16(7000), other.toBuffer(), u16(3000), u64(1e9)]);
+  const make = (data, delta) => ({
+    transaction: { message: { accountKeys: [vault.toBase58(), L.PUMP_PROGRAM_ID] } },
+    meta: { err: null, preBalances: [5, 0], postBalances: [5 + delta, 0],
+      innerInstructions: data ? [{ instructions: [{ programIdIndex: 1, data: bs58.encode(data) }] }] : [] },
+  });
+  const v = vault.toBase58();
+  for (const data of [head, Buffer.concat([head, new (require('@solana/web3.js').PublicKey)(L.WSOL).toBuffer()])]) {
+    const p = readPayouts(make(data, 7e8), v);
+    assert.equal(p.byMint.get(mint.toBase58()), 7e8);
+    assert.equal(p.other, 0);
+  }
+  const usdc = readPayouts(make(Buffer.concat([head, L.USDC_MINT.toBuffer()]), 0), v);
+  assert.equal(usdc.byMint.size, 0);
+  assert.equal(readPayouts(make(null, 2e9), v).other, 2e9);
+  assert.equal(readPayouts(make(null, -2e9), v).other, 0);
+});
+
+test('a coin list ranks by earnings and keeps coins that stopped paying', () => {
+  const { coinsOf } = require('../src/query');
+  const s = demoSnapshot();
+  const mine = s.coins.filter((c) => c.devId === '900001');
+  const rows = coinsOf(s, '900001', 10, new Map([[mine[2].mint, 30e9], ['gone', 5e9]]));
+  assert.equal(rows[0].mint, mine[2].mint);
+  assert.equal(rows[1].mint, 'gone');
+  assert.equal(rows[1].past, true);
+});

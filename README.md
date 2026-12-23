@@ -26,13 +26,14 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 | USDC waiting | The vault's USDC token account. `total_stable_claimed` is not shown: its units are unconfirmed and some values look implausible |
 | Coin to dev link and share | `SharingConfig` accounts whose shareholders include a GitHub vault |
 | On the way | The coin's creator vault balance times the dev's share |
+| Earned for dev, per coin | `DistributeCreatorFeesEvent` in the vault's transaction history, plus what is on the way. Read when a vault page is opened, and ahead of time for the 25 biggest |
 | Username | GitHub's API, from the numeric id stored in the vault (cached in `data/`) |
 | Coin name, ticker, image | The RPC's DAS `getAssetBatch`, where offered |
 
 ## Known limits
 
 - **GitHub's platform code (2) is not in the IDL.** Every vault is re-derived from its seeds and dropped on mismatch.
-- **Claimed and waiting are per dev, not per coin.** Pump keeps one vault per GitHub account. Splitting it by coin needs each coin's distribution history.
+- **Claimed and unclaimed are per dev.** Pump keeps one vault per GitHub account. A vault page shows what each coin earned the dev in total, not which coin's fees were claimed.
 - **On the way covers the bonding-curve vault only.** Fees still on the AMM side are not counted until swept.
 - **The coin scan is heavy.** It reads fee-sharing configs in 256 slices, once an hour. Solana's public RPC throttles it, so a private RPC is faster and more reliable.
 - **On the way is checked for coins paying the biggest vaults** every refresh, and for all coins paying 1+ SOL vaults once an hour. Others show n/a.

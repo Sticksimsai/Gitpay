@@ -153,10 +153,32 @@ function decodeToken2022Metadata(data) {
   return null;
 }
 
+const PUMP_PROGRAM_ID = PUMP_PROGRAM.toBase58();
+const WSOL = 'So11111111111111111111111111111111111111112';
+const EVENT_TAG = Buffer.from([228, 69, 165, 46, 81, 203, 154, 29]); // Anchor's self-CPI event marker
+const DISTRIBUTE_EVENT = Buffer.from([165, 55, 129, 112, 4, 179, 202, 40]);
+
+/**
+ * DistributeCreatorFeesEvent: timestamp i64, mint, bonding_curve, sharing_config, admin,
+ * shareholders vec<(pubkey, u16)>, distributed u64, quote_mint (absent in older events, which were SOL only).
+ */
+function decodeDistributeEvent(data) {
+  if (data.length < 160 || !data.subarray(0, 8).equals(EVENT_TAG) || !data.subarray(8, 16).equals(DISTRIBUTE_EVENT)) return null;
+  const key = (off) => address(new PublicKey(data.subarray(off, off + 32)));
+  const count = data.readUInt32LE(152);
+  let off = 156;
+  if (count > 10 || data.length < off + count * 34 + 8) return null;
+  const shareholders = [];
+  for (let i = 0; i < count; i++, off += 34) shareholders.push({ address: key(off), shareBps: data.readUInt16LE(off + 32) });
+  const distributed = Number(data.readBigUInt64LE(off));
+  const quote = data.length >= off + 40 ? key(off + 8) : WSOL;
+  return { mint: key(24), shareholders, distributed, isSol: quote === WSOL || quote === '11111111111111111111111111111111' };
+}
+
 const SHARING_CONFIG_SLICE = 80 + 34 * 10;
 
 module.exports = {
   PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
-  address, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
+  address, PUMP_PROGRAM_ID, WSOL, decodeDistributeEvent, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
   decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata,
 };

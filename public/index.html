@@ -282,7 +282,7 @@ function explorer() {
   return frag;
 }
 
-function vaultPage(d, coins, message) {
+function vaultPage(d, coins, message, pay) {
   var frag = document.createDocumentFragment();
   listBox = null;
   frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
@@ -299,17 +299,25 @@ function vaultPage(d, coins, message) {
       pill(d.status)),
     tiles));
 
-  var list = h('div', { class: 'list mine', style: 'margin-top:20px' },
-    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'On the way ↓' }), h('div', { class: 'r', text: 'Trade' })));
+  var done = pay.state === 'done' || pay.state === 'updating';
+  var intro = done
+    ? 'Where the money came from: what each coin has earned this dev, claimed or not, highest first.' + (pay.capped ? ' Only the most recent payouts are counted.' : '')
+    : pay.state === 'failed' ? 'Reading this vault\u2019s payouts stopped part way, so the amounts below are too low. It will retry shortly.'
+    : pay.found ? 'Adding up what each coin has paid: ' + pay.read.toLocaleString('en-US') + ' of ' + pay.found.toLocaleString('en-US') + ' payouts read. Amounts below rise until it finishes.'
+    : 'Adding up what each coin has paid this dev. This starts in a moment.';
+  frag.appendChild(h('p', { class: done ? 'note' : 'banner', style: 'margin:20px 0 0', text: intro }));
+  var list = h('div', { class: 'list mine', style: 'margin-top:12px' },
+    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: done ? 'Earned for dev ↓' : 'Counted so far ↓' }), h('div', { class: 'r', text: 'Trade' })));
   coins.forEach(function (c, i) {
     list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(i + 1) }),
       h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
-        h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
-      h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }), num(c.pendingSol, 'On the way'),
+        h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.past ? ' · no longer pays this dev' : c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
+      h('div', { class: 'num', 'data-k': 'Share', text: c.shareBps === null ? '—' : (c.shareBps / 100) + '%' }), num(c.earnedSol, done ? 'Earned for dev' : 'Counted so far'),
       h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
   });
   if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));
-  if (d.coinCount > coins.length && coins.length) list.appendChild(h('div', { class: 'empty', text: 'Showing the first ' + coins.length + ' of ' + d.coinCount.toLocaleString('en-US') + ' coins.' }));
+  if (done && pay.otherSol >= 0.01) list.appendChild(h('div', { class: 'empty', text: 'Plus ' + sol(pay.otherSol) + ' SOL sent to the vault directly, not from coin fees.' }));
+  if (d.coinCount > coins.length && coins.length) list.appendChild(h('div', { class: 'empty', text: 'Showing the top ' + coins.length + ' of ' + d.coinCount.toLocaleString('en-US') + ' coins.' }));
   frag.appendChild(list);
 
   var link = location.origin + location.pathname + devHref(d);
@@ -340,9 +348,19 @@ function render() {
   if (m) {
     var want = route;
     app.replaceChildren(vaultPage(null, [], 'Loading vault…'));
-    fetch('api/dev/' + m[1]).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
-      if (route === want) app.replaceChildren(x.ok ? vaultPage(x.j.dev, x.j.coins) : vaultPage(null, [], x.j.error || 'Could not load this vault.'));
-    }).catch(function () { if (route === want) app.replaceChildren(vaultPage(null, [], 'Could not load this vault. Try again in a moment.')); });
+    var shown = false;
+    var get = function () {
+      fetch('api/dev/' + m[1]).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+        if (route !== want) return;
+        if (!x.ok) { if (!shown) app.replaceChildren(vaultPage(null, [], x.j.error || 'Could not load this vault.')); return; }
+        var y = window.scrollY;
+        app.replaceChildren(vaultPage(x.j.dev, x.j.coins, '', x.j.payouts));
+        if (shown) window.scrollTo(0, y);
+        shown = true;
+        if (['queued', 'running', 'failed'].indexOf(x.j.payouts.state) >= 0) setTimeout(function () { if (route === want) get(); }, 6000);
+      }).catch(function () { if (route === want && !shown) app.replaceChildren(vaultPage(null, [], 'Could not load this vault. Try again in a moment.')); });
+    };
+    get();
   } else { app.replaceChildren(explorer()); fetchList(); }
   document.getElementById('fresh').textContent = S.demo ? 'Demo data' : 'Updated ' + ago(S.updatedAt);
   var b = document.getElementById('banner');
