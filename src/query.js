@@ -8,41 +8,64 @@ function statusMatches(status, want) {
   return true;
 }
 
-function devRow(d) {
-  const { coins, ...rest } = d;
-  return { ...rest, coinCount: coins.length };
-}
-
 const DEV_SORT = {
   waiting: (d) => d.unclaimedSol, claimed: (d) => d.claimedSol,
-  coins: (d) => d.coins.length, last: (d) => d.lastClaimed || 0,
+  coins: (d) => d.coinCount, last: (d) => d.lastClaimed || 0,
 };
 const COIN_SORT = {
   waiting: (c, d) => d.unclaimedSol, claimed: (c, d) => d.claimedSol,
-  pending: (c) => c.pendingSol, share: (c) => c.shareBps,
+  pending: (c) => (c.pendingSol === null ? -1 : c.pendingSol), share: (c) => c.shareBps,
 };
+
+// Sorted orders are kept per snapshot: sorting 100,000+ coins on every request is too slow.
+const orders = new WeakMap();
+function ordered(snapshot, tab, sort) {
+  let cache = orders.get(snapshot);
+  if (!cache) orders.set(snapshot, cache = { byId: new Map(snapshot.devs.map((d) => [d.id, d])) });
+  const table = tab === 'devs' ? DEV_SORT : COIN_SORT;
+  const key = Object.hasOwn(table, sort || '') ? sort : 'waiting';
+  const slot = `${tab}:${key}`;
+  if (!cache[slot]) {
+    const f = table[key];
+    cache[slot] = tab === 'devs'
+      ? [...snapshot.devs].sort((a, b) => f(b) - f(a))
+      : snapshot.coins.filter((c) => cache.byId.has(c.devId)).sort((a, b) =>
+        f(b, cache.byId.get(b.devId)) - f(a, cache.byId.get(a.devId)) || (b.pendingSol || 0) - (a.pendingSol || 0));
+  }
+  return { rows: cache[slot], byId: cache.byId };
+}
+
+function coinRow(snapshot, c) {
+  const m = snapshot.meta.get(c.mint) || {};
+  return { mint: c.mint, symbol: m.symbol || null, name: m.name || null, image: m.image || null,
+    devId: c.devId, shareBps: c.shareBps, locked: c.locked, pendingSol: c.pendingSol };
+}
 
 function listRows(snapshot, { tab, status, sort, q, offset, limit } = {}) {
   const needle = String(q || '').trim().replace(/^[@$]/, '').toLowerCase().slice(0, 64);
   const from = Math.max(0, Number.parseInt(offset, 10) || 0);
   const size = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 100));
-  let rows;
-  if (tab === 'devs') {
-    const f = Object.hasOwn(DEV_SORT, sort || '') ? DEV_SORT[sort] : DEV_SORT.waiting;
-    rows = snapshot.devs.filter((d) => statusMatches(d.status, status)
-      && (!needle || `${d.login || ''} ${d.id} ${d.vault}`.toLowerCase().includes(needle)));
-    rows.sort((a, b) => f(b) - f(a));
-    return { total: rows.length, rows: rows.slice(from, from + size).map(devRow) };
+  const isDevs = tab === 'devs';
+  const { rows, byId } = ordered(snapshot, isDevs ? 'devs' : 'coins', sort);
+  const page = [];
+  let total = 0;
+  for (const r of rows) {
+    const d = isDevs ? r : byId.get(r.devId);
+    if (!statusMatches(d.status, status)) continue;
+    if (needle) {
+      let hay = `${d.login || ''} ${d.id}`;
+      if (isDevs) hay += ` ${d.vault}`;
+      else { const m = snapshot.meta.get(r.mint); hay += ` ${r.mint} ${m ? `${m.symbol} ${m.name}` : ''}`; }
+      if (!hay.toLowerCase().includes(needle)) continue;
+    }
+    if (total >= from && page.length < size) page.push(r);
+    total++;
   }
-  const f = Object.hasOwn(COIN_SORT, sort || '') ? COIN_SORT[sort] : COIN_SORT.waiting;
-  const byId = new Map(snapshot.devs.map((d) => [d.id, d]));
-  rows = snapshot.coins.filter((c) => {
-    const d = byId.get(c.devId);
-    return statusMatches(d.status, status)
-      && (!needle || `${c.symbol || ''} ${c.name || ''} ${c.mint} ${d.login || ''} ${d.id}`.toLowerCase().includes(needle));
-  });
-  rows.sort((a, b) => f(b, byId.get(b.devId)) - f(a, byId.get(a.devId)));
-  return { total: rows.length, rows: rows.slice(from, from + size).map((c) => ({ ...c, dev: devRow(byId.get(c.devId)) })) };
+  return { total, rows: isDevs ? page : page.map((c) => ({ ...coinRow(snapshot, c), dev: byId.get(c.devId) })) };
 }
 
-module.exports = { listRows, devRow };
+function coinsOf(snapshot, devId, max) {
+  return ordered(snapshot, 'coins', 'pending').rows.filter((c) => c.devId === devId).slice(0, max).map((c) => coinRow(snapshot, c));
+}
+
+module.exports = { listRows, coinsOf };

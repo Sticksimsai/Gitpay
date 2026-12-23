@@ -25,16 +25,13 @@ function demoSnapshot() {
     stableClaimed: i === 2 ? 420 : 0, lastClaimed: claimed ? 1796000000 + i * 86400 : null,
   }));
   const logins = Object.fromEntries(DEVS.map(([id, login], i) => [id, { login, type: i === 8 ? 'Organization' : 'User' }]));
-  const meta = new Map(); const pending = new Map();
-  const configs = COINS.map(([symbol, name, devIdx, bps, pend]) => {
+  const meta = new Map();
+  const coins = COINS.map(([symbol, name, devIdx, shareBps, pendingSol]) => {
     const mint = Keypair.generate().publicKey.toBase58();
-    const sharingConfig = L.sharingConfigAddress(mint).toBase58();
     meta.set(mint, { symbol, name, image: null });
-    pending.set(sharingConfig, Math.round((pend / (bps / 10000)) * 1e9));
-    return { mint, sharingConfig, adminRevoked: true, active: true, routed: [{ address: vaults[devIdx].vault, shareBps: bps }] };
+    return { mint, devId: vaults[devIdx].id, shareBps, locked: true, sc: L.sharingConfigAddress(mint).toBase58(), pendingSol };
   });
-  const stable = new Map([[vaults[2].vault, 150]]);
-  const snap = assemble({ vaults, stable, configs, pending, logins, meta, solUsd: null, scanMode: 'demo', demo: true });
+  const snap = assemble({ vaults, stable: new Map([[vaults[2].vault, 150]]), coins, logins, meta, solUsd: null, demo: true });
   snap.devs.forEach((d) => { d.avatar = null; }); // made-up ids must not pull real people's avatars
   return snap;
 }

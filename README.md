@@ -23,7 +23,7 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 |---|---|
 | Waiting in vault | Lamport balance of the dev's `SocialFeePda`, minus rent |
 | Claimed | `total_claimed` stored in that account |
-| USDC waiting / claimed | The vault's USDC token account / `total_stable_claimed` |
+| USDC waiting | The vault's USDC token account. `total_stable_claimed` is not shown: its units are unconfirmed and some values look implausible |
 | Coin to dev link and share | `SharingConfig` accounts whose shareholders include a GitHub vault |
 | Not yet distributed | The coin's creator vault balance times the dev's share |
 | Username | GitHub's API, from the numeric id stored in the vault (cached in `data/`) |
@@ -35,6 +35,7 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 - **Claimed and waiting are per dev, not per coin.** Pump keeps one vault per GitHub account. Splitting it by coin needs each coin's distribution history.
 - **Not yet distributed covers the bonding-curve vault only.** Fees still on the AMM side are not counted until swept.
 - **The coin scan is heavy.** It reads fee-sharing configs in 256 slices, once an hour. Solana's public RPC throttles it, so a private RPC is faster and more reliable.
+- **Undistributed is checked for 10,000 coins only,** those paying the biggest vaults. Others show n/a.
 - **Usernames fill in over time.** Without `GITHUB_TOKEN`, GitHub allows about 60 lookups an hour. Unnamed accounts show by GitHub id, and searching a username looks it up directly.
 - **Coin images need an RPC with the DAS API.** Names and tickers fall back to on-chain metadata.
 - **Cash-out is a placeholder.** No payout partner is wired in.

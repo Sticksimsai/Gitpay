@@ -1,8 +1,8 @@
 'use strict';
 const path = require('path');
 const express = require('express');
-const { runIndex, lookupLogin } = require('./indexer');
-const { listRows, devRow } = require('./query');
+const { runIndex, lookupLogin, nameCoins } = require('./indexer');
+const { listRows, coinsOf } = require('./query');
 const { demoSnapshot } = require('./demo');
 
 const PORT = process.env.PORT || 3000;
@@ -51,9 +51,15 @@ app.get('/api/summary', (req, res) => {
   res.json({ updatedAt, demo, solUsd, totals, coinsState, stale: !!lastError });
 });
 
-app.get('/api/list', (req, res) => {
+app.get('/api/list', async (req, res) => {
   const { tab, status, sort, q, offset, limit } = req.query;
-  res.json(listRows(snapshot, { tab, status, sort, q, offset, limit }));
+  const ask = { tab, status, sort, q, offset, limit };
+  let out = listRows(snapshot, ask);
+  if (tab !== 'devs' && !DEMO && out.rows.some((r) => !r.symbol)) {
+    await nameCoins(RPC_URL, out.rows.map((r) => r.mint));
+    out = listRows(snapshot, ask);
+  }
+  res.json(out);
 });
 
 const lookups = new Map(); // login -> id or null, so repeat searches do not spend GitHub's rate limit
@@ -77,8 +83,12 @@ app.get('/api/dev/:key', async (req, res) => {
     if (hit) dev = { ...hit, login: u.login };
   }
   if (!dev) return res.status(404).json({ error: 'No Pump.fun fee vault found for that GitHub account' });
-  const coins = snapshot.coins.filter((c) => c.devId === dev.id).sort((a, b) => b.pendingSol - a.pendingSol).slice(0, 200);
-  res.json({ dev: devRow(dev), coins });
+  let coins = coinsOf(snapshot, dev.id, 100);
+  if (!DEMO && coins.some((c) => !c.symbol)) {
+    await nameCoins(RPC_URL, coins.map((c) => c.mint));
+    coins = coinsOf(snapshot, dev.id, 100);
+  }
+  res.json({ dev, coins });
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));

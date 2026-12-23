@@ -68,9 +68,9 @@ test('demo snapshot is consistent', () => {
   assert.equal(s.totals.coins, 16);
   const dev = s.devs.find((d) => d.login === 'sample-dev');
   assert.equal(dev.status, 'unclaimed');
-  assert.equal(dev.coins.length, 3);
+  assert.equal(dev.coinCount, 3);
   assert.ok(Math.abs(s.totals.unclaimedSol - s.devs.reduce((a, d) => a + d.unclaimedSol, 0)) < 1e-9);
-  const queue = s.coins.find((c) => c.symbol === 'QUEUE');
+  const queue = s.coins.find((c) => s.meta.get(c.mint).symbol === 'QUEUE');
   assert.ok(Math.abs(queue.pendingSol - 1.9) < 1e-6);
 });
 
@@ -96,4 +96,16 @@ test('list query filters, sorts and pages', () => {
   assert.equal(coins.total, 2);
   assert.equal(coins.rows[0].dev.login, 'example-labs');
   assert.equal(listRows(s, { tab: 'devs', offset: 10 }).rows.length, 2);
+});
+
+test('stays quick with 170,000 coins', () => {
+  const { listRows } = require('../src/query');
+  const s = demoSnapshot();
+  const base = s.coins;
+  const big = { ...s, coins: Array.from({ length: 170000 }, (_, i) => ({ ...base[i % base.length], mint: 'm' + i, pendingSol: i % 3 ? null : i })) };
+  listRows(big, { tab: 'coins' });
+  const t = performance.now();
+  const r = listRows(big, { tab: 'coins', q: 'sample-dev', offset: 100 });
+  assert.equal(r.rows.length, 100);
+  assert.ok(performance.now() - t < 1000);
 });

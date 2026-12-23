@@ -76,9 +76,11 @@ async function loadStableBalances(conn, vaults, gap) {
 /**
  * Coins whose fee-sharing config lists one of the vaults as a shareholder.
  * Read in 256 slices by the first byte of the mint, so no single response has
- * to hold every config on the program. Only configs that pay a GitHub vault are kept.
+ * to hold every config on the program. Keeps one small row per coin and GitHub vault:
+ * there are well over 100,000 of them.
  */
-async function loadSharingConfigs(conn, vaultSet, gap) {
+async function loadSharingConfigs(conn, vaults, gap) {
+  const idByVault = new Map(vaults.map((v) => [v.vault, v.id]));
   const found = [];
   let failed = 0;
   for (let byte = 0; byte < 256; byte++) {
@@ -99,25 +101,26 @@ async function loadSharingConfigs(conn, vaultSet, gap) {
     for (const { pubkey, account } of accounts) {
       const cfg = L.decodeSharingConfig(account.data);
       if (!cfg) continue;
-      const routed = cfg.shareholders.filter((s) => vaultSet.has(s.address));
-      if (routed.length) {
-        found.push({ mint: cfg.mint, active: cfg.active, adminRevoked: cfg.adminRevoked, sharingConfig: pubkey.toBase58(), routed });
+      for (const sh of cfg.shareholders) {
+        const devId = idByVault.get(sh.address);
+        if (devId) found.push({ mint: cfg.mint, devId, shareBps: sh.shareBps, locked: cfg.adminRevoked, sc: pubkey.toBase58(), pendingSol: null });
       }
     }
-    if (byte % 32 === 31) console.log(`[indexer] coin scan ${byte + 1}/256, ${found.length} coins`);
+    if (byte % 32 === 31) console.log(`[indexer] coin scan ${byte + 1}/256, ${found.length} coin links`);
   }
-  return { configs: found, failed };
+  return { coins: found, failed };
 }
 
-/** Fees collected for a coin but not yet distributed to its shareholders. */
-async function loadPending(conn, configs, gap) {
+/** Fees collected for a coin but not yet distributed, times the dev's share. Fills pendingSol in place. */
+async function loadPending(conn, coins, gap) {
   const rent0 = await rpc(() => conn.getMinimumBalanceForRentExemption(0), gap);
-  const out = new Map();
-  for (const group of chunk(configs, 100)) {
-    const infos = await rpc(() => conn.getMultipleAccountsInfo(group.map((c) => L.creatorVaultAddress(c.sharingConfig))), gap);
-    infos.forEach((info, i) => out.set(group[i].sharingConfig, info ? Math.max(0, info.lamports - rent0) : 0));
+  for (const group of chunk(coins, 100)) {
+    const infos = await rpc(() => conn.getMultipleAccountsInfo(group.map((c) => L.creatorVaultAddress(c.sc))), gap);
+    infos.forEach((info, i) => {
+      group[i].pendingSol = info ? (Math.max(0, info.lamports - rent0) / LAMPORTS) * (group[i].shareBps / 10000) : 0;
+    });
+    await sleep(5); // let requests through between address derivations
   }
-  return out;
 }
 
 /** GitHub numeric id -> login. Cached on disk; capped per run to stay inside GitHub's rate limit. */
@@ -187,6 +190,10 @@ async function loadSolUsd() {
   try {
     const j = await fetchJson('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', {}, 8000);
     return j.solana.usd || null;
+  } catch { /* try the next source */ }
+  try {
+    const j = await fetchJson('https://api.coinbase.com/v2/prices/SOL-USD/spot', {}, 8000);
+    return Number(j.data.amount) || null;
   } catch { return null; }
 }
 
@@ -200,7 +207,9 @@ function devStatus(d) {
 }
 
 /** Shapes raw rows into the snapshot the API serves. Shared with demo mode. */
-function assemble({ vaults, stable, configs, pending, logins, meta, solUsd, scanMode, demo }) {
+function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
+  const counts = new Map();
+  for (const c of coins) counts.set(c.devId, (counts.get(c.devId) || 0) + 1);
   const devs = vaults.map((v) => {
     const who = logins[v.id] || {};
     const d = {
@@ -209,44 +218,39 @@ function assemble({ vaults, stable, configs, pending, logins, meta, solUsd, scan
       vault: v.vault,
       unclaimedSol: v.unclaimedLamports / LAMPORTS, claimedSol: v.claimedLamports / LAMPORTS,
       stableUnclaimed: stable.get(v.vault) || 0, stableClaimed: v.stableClaimed,
-      lastClaimed: v.lastClaimed, coins: [],
+      lastClaimed: v.lastClaimed, coinCount: counts.get(v.id) || 0,
     };
     d.status = devStatus(d);
     return d;
   });
-  const byVault = new Map(devs.map((d) => [d.vault, d]));
-  const coins = [];
-  for (const c of configs) {
-    for (const r of c.routed) {
-      const dev = byVault.get(r.address);
-      if (!dev) continue;
-      const m = meta.get(c.mint) || {};
-      dev.coins.push(c.mint);
-      coins.push({
-        mint: c.mint, symbol: m.symbol || null, name: m.name || null, image: m.image || null,
-        devId: dev.id, shareBps: r.shareBps, locked: c.adminRevoked, active: c.active,
-        pendingSol: ((pending.get(c.sharingConfig) || 0) / LAMPORTS) * (r.shareBps / 10000),
-      });
-    }
-  }
   const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
   return {
-    updatedAt: new Date().toISOString(), demo: !!demo, scanMode, solUsd,
+    updatedAt: new Date().toISOString(), demo: !!demo, solUsd,
     totals: {
-      devs: devs.length, coins: coins.length,
+      devs: devs.length, coins: new Set(coins.map((c) => c.mint)).size,
       unclaimedSol: sum(devs, (d) => d.unclaimedSol), claimedSol: sum(devs, (d) => d.claimedSol),
-      pendingSol: sum(coins, (c) => c.pendingSol),
-      stableUnclaimed: sum(devs, (d) => d.stableUnclaimed), stableClaimed: sum(devs, (d) => d.stableClaimed),
+      pendingSol: sum(coins, (c) => c.pendingSol || 0),
+      pendingChecked: coins.filter((c) => c.pendingSol !== null).length,
       devsUnclaimed: devs.filter((d) => d.status === 'unclaimed').length,
       devsClaimed: devs.filter((d) => d.status === 'claimed' || d.status === 'partial').length,
     },
-    devs, coins,
+    devs, coins, meta,
   };
+}
+
+/** Coins of the biggest vaults, alternating by waiting and by claimed, up to n. */
+function topCoins(coins, vaults, n) {
+  const w = new Map(vaults.map((v) => [v.id, v.unclaimedLamports])), c = new Map(vaults.map((v) => [v.id, v.claimedLamports]));
+  const byW = [...coins].sort((a, b) => w.get(b.devId) - w.get(a.devId)), byC = [...coins].sort((a, b) => c.get(b.devId) - c.get(a.devId));
+  const out = new Set();
+  for (let i = 0; i < coins.length && out.size < n; i++) { out.add(byW[i]); if (out.size < n) out.add(byC[i]); }
+  return [...out];
 }
 
 const COIN_SCAN_MS = 60 * 60 * 1000; // coin links rarely change; balances refresh every run
 const MAX_NAMED = 5000;
-let coinState = { configs: [], at: 0, failed: 0 };
+const MAX_PENDING = 10000;
+let coinState = { coins: [], at: 0, failed: 0 };
 
 /** Runs one refresh, calling publish() as soon as each stage has something to show. */
 async function runIndex({ rpcUrl, githubToken, publish }) {
@@ -256,8 +260,8 @@ async function runIndex({ rpcUrl, githubToken, publish }) {
   console.log(`[indexer] ${vaults.length} GitHub vaults read`);
   // Most waiting first, so capped username lookups cover the rows people see.
   vaults.sort((a, b) => (b.unclaimedLamports - a.unclaimedLamports) || (b.claimedLamports - a.claimedLamports));
-  const [logins, solUsd] = await Promise.all([resolveLogins(vaults.map((v) => v.id), githubToken), loadSolUsd()]);
-  const base = { vaults, stable: new Map(), configs: coinState.configs, pending: new Map(), logins, meta: metaCache, solUsd, scanMode: 'live' };
+  const [logins, solUsd] = await Promise.all([resolveLogins(lookupOrder(vaults), githubToken), loadSolUsd()]);
+  const base = { vaults, stable: new Map(), coins: coinState.coins, logins, meta: metaCache, solUsd };
   const first = coinState.at === 0;
   if (first) publish({ ...assemble(base), coinsState: 'loading' });
 
@@ -265,22 +269,36 @@ async function runIndex({ rpcUrl, githubToken, publish }) {
   let coinsState = 'ready';
   if (Date.now() - coinState.at > COIN_SCAN_MS) {
     try {
-      const r = await loadSharingConfigs(conn, new Set(vaults.map((v) => v.vault)), gap);
-      coinState = { configs: r.configs, at: Date.now(), failed: r.failed };
+      const r = await loadSharingConfigs(conn, vaults, gap);
+      coinState = { coins: r.coins, at: Date.now(), failed: r.failed };
     } catch (err) {
       console.error('[indexer] coin scan failed:', err.message);
       if (first) coinsState = 'failed';
     }
   }
   if (coinsState === 'ready' && coinState.failed) coinsState = 'partial';
-  base.configs = coinState.configs;
-  if (first && base.configs.length) publish({ ...assemble(base), coinsState: 'loading' });
-  base.pending = await loadPending(conn, base.configs, gap);
-
-  const waiting = new Map(vaults.map((v) => [v.vault, v.unclaimedLamports + v.claimedLamports]));
-  const ranked = [...base.configs].sort((a, b) => waiting.get(b.routed[0].address) - waiting.get(a.routed[0].address));
-  await loadTokenMeta(conn, rpcUrl, ranked.slice(0, MAX_NAMED).map((c) => c.mint), gap);
+  base.coins = coinState.coins;
+  if (first && base.coins.length) publish({ ...assemble(base), coinsState });
+  await loadTokenMeta(conn, rpcUrl, topCoins(base.coins, vaults, MAX_NAMED).map((c) => c.mint), gap);
+  await loadPending(conn, topCoins(base.coins, vaults, MAX_PENDING), gap);
   publish({ ...assemble(base), coinsState });
+}
+
+let naming = null;
+/** Names for coins about to be shown that the index has not reached. One request at a time, never blocks for long. */
+async function nameCoins(rpcUrl, mints) {
+  const missing = [...new Set(mints)].filter((m) => !metaCache.has(m)).slice(0, 100);
+  if (!rpcUrl || !missing.length) return;
+  if (!naming) naming = loadTokenMeta(new Connection(rpcUrl, 'confirmed'), rpcUrl, missing, 0).catch(() => {}).finally(() => { naming = null; });
+  await Promise.race([naming, sleep(2500)]);
+}
+
+/** Alternates the biggest waiting and biggest claimed accounts, so both sorts get names early. */
+function lookupOrder(vaults) {
+  const byClaimed = [...vaults].sort((a, b) => b.claimedLamports - a.claimedLamports);
+  const ids = new Set();
+  vaults.forEach((v, i) => { ids.add(v.id); ids.add(byClaimed[i].id); });
+  return [...ids];
 }
 
 /** GitHub login -> numeric id, for accounts the index has not named yet. */
@@ -291,4 +309,4 @@ async function lookupLogin(login, token) {
   return { id: String(u.id), login: u.login };
 }
 
-module.exports = { runIndex, assemble, lookupLogin };
+module.exports = { runIndex, assemble, lookupLogin, nameCoins };

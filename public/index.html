@@ -150,6 +150,7 @@ function sol(n) {
 }
 function usd(n) { return S && S.solUsd ? '$' + Math.round(n * S.solUsd).toLocaleString('en-US') : null; }
 function num(n, label) {
+  if (n === null) return h('div', { class: 'num zero', 'data-k': label, title: 'Not checked yet', text: 'n/a' });
   var el = h('div', { class: 'num' + (n ? '' : ' zero'), 'data-k': label }, n ? sol(n) + ' SOL' : '—');
   var sub = n ? usd(n) : null;
   if (sub) el.appendChild(h('small', { text: sub }));
@@ -254,7 +255,7 @@ function explorer() {
       tile('Waiting to be claimed', sol(t.unclaimedSol) + ' SOL', usd(t.unclaimedSol), true),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
       tile('Devs with a vault', t.devs.toLocaleString('en-US'), t.devsClaimed.toLocaleString('en-US') + ' have claimed · ' + t.devsUnclaimed.toLocaleString('en-US') + ' have fees and never did'),
-      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), sol(t.pendingSol) + ' SOL undistributed'))));
+      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), t.pendingChecked ? sol(t.pendingSol) + ' SOL undistributed' + (t.pendingChecked < t.coins ? ' in the ' + t.pendingChecked.toLocaleString('en-US') + ' checked' : '') : null))));
 
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
     oninput: function (e) { ui.q = e.target.value.trim(); clearTimeout(ui.t); ui.t = setTimeout(fetchList, 250); } });
@@ -273,7 +274,7 @@ function explorer() {
   frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
   listBox = h('div');
   frag.appendChild(listBox);
-  frag.appendChild(h('p', { class: 'note', text: 'Waiting and Claimed are totals for the dev\u2019s vault across every coin that pays into it, because Pump keeps one vault per GitHub account. Undistributed is this coin\u2019s share of fees still in the coin\u2019s own fee vault.' }));
+  frag.appendChild(h('p', { class: 'note', text: 'Waiting and Claimed are totals for the dev\u2019s vault across every coin that pays into it, because Pump keeps one vault per GitHub account. Claimed is the vault\u2019s own on-chain counter, which may also include SOL sent to the vault directly rather than earned as fees. Undistributed is this coin\u2019s share of fees still in the coin\u2019s own fee vault.' }));
   return frag;
 }
 
@@ -282,15 +283,16 @@ function vaultPage(d, coins, message) {
   listBox = null;
   frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
   if (!d) { frag.appendChild(h('div', { class: 'empty', text: message })); return frag; }
-  var pending = coins.reduce(function (a, c) { return a + c.pendingSol; }, 0);
+  var known = coins.filter(function (c) { return c.pendingSol !== null; });
+  var pending = known.length ? sol(known.reduce(function (a, c) { return a + c.pendingSol; }, 0)) + ' SOL' : 'Not checked';
   var tiles = h('div', { class: 'tiles' },
     tile('Waiting in vault', sol(d.unclaimedSol) + ' SOL', usd(d.unclaimedSol), true),
     tile('Claimed so far', sol(d.claimedSol) + ' SOL', 'Last claim: ' + day(d.lastClaimed)),
-    tile('Undistributed', sol(pending) + ' SOL', 'Moves to the vault when fees are distributed'));
-  if (d.stableUnclaimed || d.stableClaimed) tiles.appendChild(tile('USDC', d.stableUnclaimed.toFixed(2) + ' waiting', d.stableClaimed.toFixed(2) + ' claimed'));
+    tile('Undistributed', pending, 'Moves to the vault when fees are distributed'));
+  if (d.stableUnclaimed) tiles.appendChild(tile('USDC waiting', d.stableUnclaimed.toFixed(2)));
   frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
     h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
-      h('div', null, h('h1', { style: 'margin:0', text: devName(d) }), h('div', { class: 'b', text: (d.org ? 'GitHub organization · ' : '') + coins.length + (coins.length === 1 ? ' coin routes' : ' coins route') + ' fees here' })),
+      h('div', null, h('h1', { style: 'margin:0', text: devName(d) }), h('div', { class: 'b', text: (d.org ? 'GitHub organization · ' : '') + d.coinCount.toLocaleString('en-US') + (d.coinCount === 1 ? ' coin routes' : ' coins route') + ' fees here' })),
       pill(d.status)),
     tiles));
 
@@ -304,6 +306,7 @@ function vaultPage(d, coins, message) {
       h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
   });
   if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));
+  if (d.coinCount > coins.length && coins.length) list.appendChild(h('div', { class: 'empty', text: 'Showing the first ' + coins.length + ' of ' + d.coinCount.toLocaleString('en-US') + ' coins.' }));
   frag.appendChild(list);
 
   var link = location.origin + location.pathname + devHref(d);
