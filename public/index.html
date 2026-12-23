@@ -123,7 +123,7 @@ button,input,select{font:inherit;color:inherit}
 </div>
 <script>
 'use strict';
-var S = null, ui = { tab: 'coins', filter: 'all', sort: 'waiting', q: '' };
+var S = null, ui = { tab: 'devs', filter: 'all', sort: 'waiting', q: '', min: '1' };
 var app = document.getElementById('app');
 var route = location.hash, listBox = null;
 
@@ -196,7 +196,7 @@ var data = { total: 0, rows: [] }, reqId = 0;
 
 function fetchList(more) {
   var mine = ++reqId;
-  var p = new URLSearchParams({ tab: ui.tab, status: ui.filter, sort: ui.sort, q: ui.q, offset: more ? data.rows.length : 0 });
+  var p = new URLSearchParams({ tab: ui.tab, status: ui.filter, sort: ui.sort, q: ui.q, min: ui.min, offset: more ? data.rows.length : 0 });
   fetch('api/list?' + p).then(function (r) { if (!r.ok) throw new Error('list'); return r.json(); }).then(function (j) {
     if (mine !== reqId) return;
     data = { total: j.total, rows: more ? data.rows.concat(j.rows) : j.rows };
@@ -236,7 +236,7 @@ function drawList() {
         h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
     });
   }
-  if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match. ',
+  if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match' + (ui.min !== '0' ? ' with ' + ui.min + '+ SOL waiting' : '') + '. ',
     /^[A-Za-z0-9-]{1,39}$/.test(ui.q) ? h('a', { href: '#/gh/' + encodeURIComponent(ui.q), text: 'Look up @' + ui.q + ' on GitHub' }) : null));
   var foot = h('div', { style: 'display:flex;align-items:center;gap:14px;margin-top:12px' },
     h('span', { class: 'upd', text: 'Showing ' + n.toLocaleString('en-US') + ' of ' + data.total.toLocaleString('en-US') }),
@@ -254,7 +254,7 @@ function explorer() {
     h('div', { class: 'tiles' },
       tile('Waiting to be claimed', sol(t.unclaimedSol) + ' SOL', usd(t.unclaimedSol), true),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
-      tile('Devs with a vault', t.devs.toLocaleString('en-US'), t.devsClaimed.toLocaleString('en-US') + ' have claimed · ' + t.devsUnclaimed.toLocaleString('en-US') + ' have fees and never did'),
+      tile('Vaults holding 1+ SOL', t.devsHolding.toLocaleString('en-US'), 'of ' + t.devs.toLocaleString('en-US') + ' · ' + t.devsClaimed.toLocaleString('en-US') + ' devs have claimed'),
       tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), t.pendingChecked ? sol(t.pendingSol) + ' SOL undistributed' + (t.pendingChecked < t.coins ? ' in the ' + t.pendingChecked.toLocaleString('en-US') + ' checked' : '') : null))));
 
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
@@ -263,15 +263,19 @@ function explorer() {
     h('option', { value: 'all', text: 'Any' }), h('option', { value: 'unclaimed', text: 'Fees waiting' }),
     h('option', { value: 'never', text: 'Never claimed' }), h('option', { value: 'claimed', text: 'Has claimed' }));
   status.value = ui.filter;
+  var min = h('select', { id: 'min', onchange: function (e) { ui.min = e.target.value; fetchList(); } },
+    h('option', { value: '1', text: '1 SOL+' }), h('option', { value: '10', text: '10 SOL+' }),
+    h('option', { value: '100', text: '100 SOL+' }), h('option', { value: '0', text: 'Any' }));
+  min.value = ui.min;
   var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' });
-  ['coins', 'devs'].forEach(function (tab) {
+  ['devs', 'coins'].forEach(function (tab) {
     seg.appendChild(h('button', { type: 'button', 'aria-pressed': ui.tab === tab ? 'true' : 'false', 'data-tab': tab, text: tab === 'coins' ? 'Coins' : 'Devs', onclick: function () {
       ui.tab = tab; ui.sort = 'waiting';
       Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tab') === tab ? 'true' : 'false'); });
       fetchList();
     } }));
   });
-  frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
+  frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Min holding', min), h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
   listBox = h('div');
   frag.appendChild(listBox);
   frag.appendChild(h('p', { class: 'note', text: 'Waiting and Claimed are totals for the dev\u2019s vault across every coin that pays into it, because Pump keeps one vault per GitHub account. Claimed is the vault\u2019s own on-chain counter, which may also include SOL sent to the vault directly rather than earned as fees. Undistributed is this coin\u2019s share of fees still in the coin\u2019s own fee vault.' }));
@@ -361,7 +365,6 @@ function load() {
     .then(function (j) {
       var before = S;
       S = j;
-      if (!before && j.coinsState !== 'ready' && !j.totals.coins) ui.tab = 'devs';
       // Redraw only when something changed, and never under someone who is typing or has paged down.
       if (!before) render();
       else if (before.updatedAt !== j.updatedAt && listBox && document.activeElement.id !== 'q' && data.rows.length <= 100) render();

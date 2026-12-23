@@ -95,6 +95,7 @@ test('list query filters, sorts and pages', () => {
   const coins = listRows(s, { tab: 'coins', status: 'claimed', q: 'labs' });
   assert.equal(coins.total, 2);
   assert.equal(coins.rows[0].dev.login, 'example-labs');
+  assert.equal(listRows(s, { tab: 'devs', min: '1' }).total, 7);
   assert.equal(listRows(s, { tab: 'devs', offset: 10 }).rows.length, 2);
 });
 

@@ -150,7 +150,7 @@ const metaCache = new Map(); // mint -> { symbol, name, image }; names do not ch
 async function loadTokenMeta(conn, rpcUrl, mints, gap) {
   const missing = mints.filter((m) => !metaCache.has(m));
   let das = true;
-  for (const group of chunk(missing, 100)) {
+  for (let group of chunk(missing, 100)) {
     if (das) {
       try {
         const body = { jsonrpc: '2.0', id: 1, method: 'getAssetBatch', params: { ids: group } };
@@ -165,7 +165,11 @@ async function loadTokenMeta(conn, rpcUrl, mints, gap) {
             image: typeof image === 'string' && /^https:\/\//.test(image) ? image : null,
           });
         }
-        continue;
+        // Some endpoints answer with nothing for every coin: read the rest from the chain.
+        const left = group.filter((m) => !metaCache.has(m));
+        if (left.length === group.length) das = false;
+        if (!left.length) continue;
+        group = left;
       } catch { das = false; }
     }
     try {
@@ -183,6 +187,7 @@ async function loadTokenMeta(conn, rpcUrl, mints, gap) {
       });
     } catch (err) { console.warn('[indexer] coin names stopped early:', err.message); break; }
   }
+  if (missing.length > 100) console.log(`[indexer] ${missing.filter((m) => metaCache.has(m)).length}/${missing.length} coin names read (${das ? 'DAS' : 'on-chain'})`);
   return metaCache;
 }
 
@@ -231,6 +236,7 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
       unclaimedSol: sum(devs, (d) => d.unclaimedSol), claimedSol: sum(devs, (d) => d.claimedSol),
       pendingSol: sum(coins, (c) => c.pendingSol || 0),
       pendingChecked: coins.filter((c) => c.pendingSol !== null).length,
+      devsHolding: devs.filter((d) => d.unclaimedSol >= 1).length,
       devsUnclaimed: devs.filter((d) => d.status === 'unclaimed').length,
       devsClaimed: devs.filter((d) => d.status === 'claimed' || d.status === 'partial').length,
     },
@@ -238,13 +244,10 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
   };
 }
 
-/** Coins of the biggest vaults, alternating by waiting and by claimed, up to n. */
+/** Coins paying the vaults with the most waiting, up to n. */
 function topCoins(coins, vaults, n) {
-  const w = new Map(vaults.map((v) => [v.id, v.unclaimedLamports])), c = new Map(vaults.map((v) => [v.id, v.claimedLamports]));
-  const byW = [...coins].sort((a, b) => w.get(b.devId) - w.get(a.devId)), byC = [...coins].sort((a, b) => c.get(b.devId) - c.get(a.devId));
-  const out = new Set();
-  for (let i = 0; i < coins.length && out.size < n; i++) { out.add(byW[i]); if (out.size < n) out.add(byC[i]); }
-  return [...out];
+  const w = new Map(vaults.map((v) => [v.id, v.unclaimedLamports]));
+  return [...coins].sort((x, y) => w.get(y.devId) - w.get(x.devId)).slice(0, n);
 }
 
 const COIN_SCAN_MS = 60 * 60 * 1000; // coin links rarely change; balances refresh every run
@@ -260,7 +263,7 @@ async function runIndex({ rpcUrl, githubToken, publish }) {
   console.log(`[indexer] ${vaults.length} GitHub vaults read`);
   // Most waiting first, so capped username lookups cover the rows people see.
   vaults.sort((a, b) => (b.unclaimedLamports - a.unclaimedLamports) || (b.claimedLamports - a.claimedLamports));
-  const [logins, solUsd] = await Promise.all([resolveLogins(lookupOrder(vaults), githubToken), loadSolUsd()]);
+  const [logins, solUsd] = await Promise.all([resolveLogins(vaults.map((v) => v.id), githubToken), loadSolUsd()]);
   const base = { vaults, stable: new Map(), coins: coinState.coins, logins, meta: metaCache, solUsd };
   const first = coinState.at === 0;
   if (first) publish({ ...assemble(base), coinsState: 'loading' });
@@ -291,14 +294,6 @@ async function nameCoins(rpcUrl, mints) {
   if (!rpcUrl || !missing.length) return;
   if (!naming) naming = loadTokenMeta(new Connection(rpcUrl, 'confirmed'), rpcUrl, missing, 0).catch(() => {}).finally(() => { naming = null; });
   await Promise.race([naming, sleep(2500)]);
-}
-
-/** Alternates the biggest waiting and biggest claimed accounts, so both sorts get names early. */
-function lookupOrder(vaults) {
-  const byClaimed = [...vaults].sort((a, b) => b.claimedLamports - a.claimedLamports);
-  const ids = new Set();
-  vaults.forEach((v, i) => { ids.add(v.id); ids.add(byClaimed[i].id); });
-  return [...ids];
 }
 
 /** GitHub login -> numeric id, for accounts the index has not named yet. */

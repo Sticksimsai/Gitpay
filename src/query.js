@@ -41,17 +41,18 @@ function coinRow(snapshot, c) {
     devId: c.devId, shareBps: c.shareBps, locked: c.locked, pendingSol: c.pendingSol };
 }
 
-function listRows(snapshot, { tab, status, sort, q, offset, limit } = {}) {
+function listRows(snapshot, { tab, status, sort, q, min, offset, limit } = {}) {
   const needle = String(q || '').trim().replace(/^[@$]/, '').toLowerCase().slice(0, 64);
   const from = Math.max(0, Number.parseInt(offset, 10) || 0);
   const size = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 100));
+  const least = Math.max(0, Number(min) || 0);
   const isDevs = tab === 'devs';
   const { rows, byId } = ordered(snapshot, isDevs ? 'devs' : 'coins', sort);
   const page = [];
   let total = 0;
   for (const r of rows) {
     const d = isDevs ? r : byId.get(r.devId);
-    if (!statusMatches(d.status, status)) continue;
+    if (d.unclaimedSol < least || !statusMatches(d.status, status)) continue;
     if (needle) {
       let hay = `${d.login || ''} ${d.id}`;
       if (isDevs) hay += ` ${d.vault}`;

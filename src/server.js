@@ -52,8 +52,8 @@ app.get('/api/summary', (req, res) => {
 });
 
 app.get('/api/list', async (req, res) => {
-  const { tab, status, sort, q, offset, limit } = req.query;
-  const ask = { tab, status, sort, q, offset, limit };
+  const { tab, status, sort, q, min, offset, limit } = req.query;
+  const ask = { tab, status, sort, q, min, offset, limit };
   let out = listRows(snapshot, ask);
   if (tab !== 'devs' && !DEMO && out.rows.some((r) => !r.symbol)) {
     await nameCoins(RPC_URL, out.rows.map((r) => r.mint));
