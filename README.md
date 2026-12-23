@@ -46,3 +46,7 @@ A signed-in dev sees their own vault, a guided claim, and a CSV of past claims. 
 - **Usernames fill in over time.** Without `GITHUB_TOKEN`, GitHub allows about 60 lookups an hour. Unnamed accounts show by GitHub id, and searching a username looks it up directly.
 - **Coin images need an RPC with the DAS API.** Names and tickers fall back to on-chain metadata.
 - **Cash-out is a placeholder.** No payout partner is wired in.
+
+## Brand
+
+Logo files are in `public/brand/`: the mark in green, black and white (SVG), the app icon (SVG and PNG), the logo with its name (PNG), and the 1200x630 link preview. Motion lives in `public/motion.css` and `public/motion.js`, and is switched off for visitors who ask their device for reduced motion. The docs page is `public/docs.js`.
