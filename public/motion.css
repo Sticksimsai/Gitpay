@@ -148,7 +148,8 @@
 .coinscell{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .stack{display:flex}.stack .av{width:26px;height:26px;margin-left:-9px;font-size:0;border:2px solid var(--panel)}
 .morebar{display:flex;align-items:center;gap:14px;margin-top:12px}
-@media (max-width:980px){.split{grid-template-columns:minmax(0,1fr);gap:24px}.coinscell{justify-content:flex-start;flex-wrap:wrap}.stack .av:first-child{margin-left:0}}
+@media (max-width:980px){.split{grid-template-columns:minmax(0,1fr);gap:24px}}
+@media (max-width:1160px){.coinscell{justify-content:flex-start;flex-wrap:wrap}.stack .av:first-child{margin-left:0}}
 
 /* docs */
 .docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;margin-top:28px;align-items:start}
