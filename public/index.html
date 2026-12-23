@@ -288,7 +288,7 @@ function because(d, coin, part) {
 function about(d) {
   var bits = [];
   if (d.bio) bits.push(h('p', { class: 'bio', text: d.bio }));
-  if (d.repo) bits.push(h('p', { class: 'repo' }, 'Known for ', h('a', { href: 'https://github.com/' + d.login + '/' + d.repo.name, target: '_blank', rel: 'noopener noreferrer', text: d.repo.name }), ' · ★ ' + d.repo.stars.toLocaleString('en-US') + (d.repo.about && !d.bio ? ' · ' + d.repo.about : '')));
+  if (d.repo && d.repo.stars >= 10) bits.push(h('p', { class: 'repo' }, 'Most-starred repo: ', h('a', { href: 'https://github.com/' + d.login + '/' + d.repo.name, target: '_blank', rel: 'noopener noreferrer', text: d.repo.name }), ' · ★ ' + d.repo.stars.toLocaleString('en-US') + (d.repo.about && !d.bio ? ' · ' + d.repo.about : '')));
   return bits;
 }
 function featCard(f) {
@@ -297,7 +297,7 @@ function featCard(f) {
     h('div', { class: 'who' }, avatar(d.avatar, 'gh'), h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: d.name || devName(d) }), h('div', { class: 'b', text: (d.name ? devName(d) + ' · ' : '') + (d.org ? 'Organization' : 'Developer') }))),
     h('div', { class: 'owed' }, h('b', { text: sol(d.totalSol) + ' SOL' }), h('span', { text: (usd(d.totalSol) ? usd(d.totalSol) + ' ' : '') + 'unclaimed' }))].concat(about(d), [
     h('p', { class: 'why', text: because(d, c, c && c.part) }),
-    c ? h('div', { class: 'fcoin' }, coinPic(c.mint, c.symbol), h('span', null, h('b', { text: c.symbol || short(c.mint) }), h('small', { text: f.counted ? 'Top coin' : 'Active coin' })), h('span', { class: 'mc' }, h('b', { text: cap(c.capUsd) }), h('small', { text: 'market cap' }))) : null,
+    c ? h('div', { class: 'fcoin' }, coinPic(c.mint, c.symbol), h('span', null, h('b', { text: c.symbol || short(c.mint) }), h('small', { text: f.counted ? 'Top coin' : 'Top coin so far' })), h('span', { class: 'mc' }, h('b', { text: cap(c.capUsd) }), h('small', { text: 'market cap' }))) : null,
     h('a', { class: 'btn big', href: devHref(d), text: 'See the full story' })]));
 }
 

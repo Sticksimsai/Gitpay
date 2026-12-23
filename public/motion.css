@@ -55,6 +55,8 @@
 .fcoin .av{width:34px;height:34px}
 .fcoin b,.fcoin small{display:block;line-height:1.3}.fcoin b{overflow-wrap:anywhere}.fcoin small{color:var(--muted);font-size:12px}
 .fcoin .mc{margin-left:auto;text-align:right}
+.fcard>.btn:last-child{margin-top:auto}.fcard>.fcoin+.btn:last-child{margin-top:0}
+.fcard .repo a{overflow-wrap:anywhere}
 .about{display:grid;gap:8px;margin-top:18px;max-width:760px}
 .about .bio{font-size:17px}
 .chaps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}

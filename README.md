@@ -50,3 +50,9 @@ A signed-in dev sees their own vault, a guided claim, and a CSV of past claims. 
 ## Brand
 
 Logo files are in `public/brand/`: the mark in green, black and white (SVG), the app icon (SVG and PNG), the logo with its name (PNG), and the 1200x630 link preview. Motion lives in `public/motion.css` and `public/motion.js`, and is switched off for visitors who ask their device for reduced motion. The docs page is `public/docs.js`.
+
+## Home page and market caps
+
+- `public/film.js` draws the explainer. `Film.draw(ctx, seconds, width, height, captions)` depends only on the time, so it plays on the page and can also be rendered to a video file.
+- `/api/featured` returns the six accounts with the most unclaimed fees, with their public GitHub bio, most-starred repo and top coin.
+- `src/market.js` reads market caps from Pump's bonding curve, or the PumpSwap pool after graduation. They are cached for five minutes.
