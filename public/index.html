@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%275%27 fill=%27%2322e07a%27/%3E%3C/svg%3E">
+<title>Gitpay · GitHub creator fees on Pump.fun</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#050807;--panel:#0a100d;--panel2:#0f1713;--line:#18241e;--line2:#22342b;--text:#ecf3ee;--muted:#8ea197;--dim:#6f8378;--green:#22e36f;--green2:#8ff0b3;--amber:#ffc857;--blue:#8fbcff;--mono:"DM Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{position:sticky;top:0;z-index:5;background:rgba(5,8,7,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1280px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;color:var(--muted)}
+.brand b{color:var(--text);font-weight:700}
+.brand:hover{text-decoration:none}
+.mark{width:34px;height:34px;border-radius:9px;border:1px solid #1f5a3a;background:#0b1f15;display:flex;align-items:center;justify-content:center}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(34,227,111,.15)}
+.nav{display:flex;gap:4px}
+.nav a{min-height:36px;display:flex;align-items:center;padding:0 12px;border-radius:8px;color:var(--muted);font-size:14px}
+.nav a:hover{text-decoration:none;color:var(--text)}
+.nav a[aria-current=page]{background:#13231a;color:var(--text)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 16px 72px}
+.banner{margin:16px 0 0;padding:10px 14px;border-radius:10px;border:1px solid #3a2f0c;background:#171204;color:var(--amber);font-size:14px}
+.hero{margin-top:24px;padding:32px;border:1px solid var(--line2);border-radius:18px;background:radial-gradient(900px 380px at 88% -10%,rgba(34,227,111,.16),transparent 70%),linear-gradient(180deg,#0a130e,#070b09)}
+.tag{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;border:1px solid #1f5a3a;background:#0b1f15;color:var(--green2);font-size:13px}
+.hero h1{margin:16px 0 0;font-size:clamp(34px,5.2vw,50px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+.hero h1 span{background:linear-gradient(90deg,#f3f8f4 45%,var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero h2{margin:2px 0 0;font-size:clamp(22px,3vw,30px);font-weight:600;color:var(--dim)}
+.hero p{margin:16px 0 0;color:var(--muted);font-size:16px;max-width:680px}
+.hero p b{color:var(--text);font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:24px}
+.tile{background:rgba(5,8,7,.55);border:1px solid var(--line2);border-radius:12px;padding:16px}
+.tile.hot{border-color:#1f7a49;box-shadow:inset 0 1px 0 rgba(34,227,111,.35)}
+.tile .k{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tile .v{margin-top:8px;font-size:24px;font-weight:600}
+.tile .s{margin-top:4px;font-size:13px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:28px 0 12px}
+.tools input{flex:1 1 220px;max-width:320px;height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--panel)}
+.tools input::placeholder{color:var(--dim)}
+.sel{display:flex;align-items:center;gap:8px;height:40px;padding:0 4px 0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);font-size:13px;color:var(--muted)}
+.sel select{height:36px;border:0;background:transparent;color:var(--text);font-size:14px}
+.sel select option{background:#0a100d}
+.seg{margin-left:auto;display:flex;border:1px solid var(--line2);border-radius:8px;background:var(--panel);padding:2px}
+.seg button{min-height:34px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--green);color:#03170b;font-weight:600}
+.upd{font-size:13px;color:var(--muted)}
+.list{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.head,.row{display:grid;gap:12px;align-items:center;padding:0 16px}
+.coins .head,.coins .row{grid-template-columns:28px minmax(170px,1.5fr) minmax(150px,1.2fr) 70px repeat(3,minmax(104px,.8fr)) 150px 112px}
+.devs .head,.devs .row{grid-template-columns:28px minmax(190px,1.8fr) 70px repeat(3,minmax(110px,1fr)) 150px 112px}
+.mine .head,.mine .row{grid-template-columns:28px minmax(170px,2fr) 80px minmax(120px,1fr) 150px}
+.head{min-height:40px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.head button{background:none;border:0;padding:8px 0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.head button:hover,.head button[aria-pressed=true]{color:var(--text)}
+.head .r{text-align:right;justify-self:end}
+.arrow{color:var(--dim)}.head button[aria-pressed=true] .arrow{color:var(--green)}
+.row{padding-top:14px;padding-bottom:14px;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row:hover{background:#0c1410}
+.rank{color:var(--dim);font-size:13px}
+.num{text-align:right;white-space:nowrap;font-weight:500}
+.num small{display:block;color:var(--dim);font-size:12px;font-weight:400}
+.num.zero{color:var(--dim)}
+.who{display:flex;align-items:center;gap:12px;min-width:0}
+.who .t{min-width:0}
+.who .a{font-weight:600;color:var(--text);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .b{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:#12201a;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;color:var(--green2);object-fit:cover}
+.chip{margin-top:6px;display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:0 8px;border-radius:6px;border:1px solid var(--line2);background:transparent;color:var(--muted);font:12px var(--mono);cursor:pointer}
+.chip:hover{color:var(--text);border-color:#2f4a3c}
+.pill{justify-self:start;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid;white-space:nowrap}
+.p-unclaimed{border-color:#4a3a0c;background:#171204;color:var(--amber)}.p-claimed{border-color:#1f5a3a;background:#0b1f15;color:var(--green2)}
+.p-partial{border-color:#1d3557;background:#0a1422;color:var(--blue)}.p-empty{border-color:var(--line2);color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{text-decoration:none;border-color:#2f4a3c;background:#0f1713}
+.btn.go{min-height:44px;padding:0 18px;font-size:15px;font-weight:600;background:var(--green);border-color:var(--green);color:#03170b}
+.btn.big{min-height:44px;padding:0 16px;font-size:14px}
+.row .btn{justify-self:end}
+.empty{padding:40px 16px;text-align:center;color:var(--muted)}
+.note{margin-top:14px;font-size:13px;color:var(--muted);max-width:860px}
+.back{display:inline-block;margin:22px 0 0;font-size:14px}
+.vhead{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.vhead .av{width:60px;height:60px;font-size:18px}
+.vhead h1{margin:0;font-size:32px}
+.vhead .b{color:var(--muted);font-size:14px}
+.cols{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px}
+.cols>*{flex:1 1 340px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h2{margin:0 0 12px;font-size:17px;font-weight:600}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:14px}
+.steps li{counter-increment:s;display:flex;gap:12px}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;border:1px solid #1f5a3a;background:#0b1f15;color:var(--green2);font:500 13px/24px var(--mono);text-align:center}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.mono{font:13px var(--mono);word-break:break-all;color:var(--muted)}
+@media (max-width:980px){
+  .head{display:none}
+  .coins .row,.devs .row,.mine .row{grid-template-columns:1fr 1fr;row-gap:10px}
+  .rank{display:none}.row .who{grid-column:1/-1}
+  .num{text-align:left}.num::before{content:attr(data-k);display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:400}
+  .row .btn{justify-self:start}.seg{margin-left:0}.hero{padding:22px}
+}
+</style>
+
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="#/"><span class="mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#22e36f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11"/><path d="M11 3l4 4-4 4"/><path d="M20 17H9"/><path d="M13 13l-4 4 4 4"/></svg></span><span><b>Gitpay</b> Tracker</span></a>
+  <span class="live"><span class="dot" aria-hidden="true"></span><span id="fresh"></span></span>
+  <nav class="nav" aria-label="Main"><a href="#/" id="nav-home" aria-current="page">Tracker</a><a href="https://pump.fun" target="_blank" rel="noopener noreferrer">Pump.fun</a></nav>
+</div></header>
+<div class="wrap">
+  <div id="banner"></div>
+  <main id="app"><p class="empty">Fetching vault data…</p></main>
+</div>
+<script>
+'use strict';
+var S = null, ui = { tab: 'coins', filter: 'all', sort: 'waiting', q: '' };
+var app = document.getElementById('app');
+var route = location.hash, listBox = null;
+
+function h(tag, attrs) {
+  var el = document.createElement(tag), i, k;
+  for (k in attrs || {}) {
+    if (attrs[k] == null || attrs[k] === false) continue;
+    if (k === 'text') el.textContent = attrs[k];
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+    else el.setAttribute(k, attrs[k]);
+  }
+  for (i = 2; i < arguments.length; i++) {
+    var c = arguments[i];
+    if (c == null || c === false) continue;
+    el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return el;
+}
+function go(hash) { route = hash; try { history.replaceState(null, '', hash); } catch (e) { /* sandboxed frame */ } render(); window.scrollTo(0, 0); }
+function sol(n) {
+  if (!n) return '0';
+  var d = n >= 1000 ? 0 : n >= 1 ? 2 : n >= 0.01 ? 3 : 4;
+  return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function usd(n) { return S && S.solUsd ? '$' + Math.round(n * S.solUsd).toLocaleString('en-US') : null; }
+function num(n, label) {
+  var el = h('div', { class: 'num' + (n ? '' : ' zero'), 'data-k': label }, n ? sol(n) + ' SOL' : '—');
+  var sub = n ? usd(n) : null;
+  if (sub) el.appendChild(h('small', { text: sub }));
+  return el;
+}
+function short(a) { return a.slice(0, 4) + '…' + a.slice(-4); }
+function devName(d) { return d.login ? '@' + d.login : 'GitHub id ' + d.id; }
+function devHref(d) { return '#/gh/' + encodeURIComponent(d.login || d.id); }
+function avatar(src, fallback) {
+  if (src && /^https:\/\//.test(src)) {
+    var img = h('img', { class: 'av', src: src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', function () { img.replaceWith(h('span', { class: 'av', 'aria-hidden': 'true', text: fallback })); });
+    return img;
+  }
+  return h('span', { class: 'av', 'aria-hidden': 'true', text: fallback });
+}
+function copyChip(value, label) {
+  var b = h('button', { type: 'button', class: 'chip', 'aria-label': 'Copy ' + label + ' ' + value, text: short(value) });
+  b.addEventListener('click', function () {
+    (navigator.clipboard ? navigator.clipboard.writeText(value) : Promise.reject()).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = short(value); }, 1200);
+    }, function () { b.textContent = value; });
+  });
+  return b;
+}
+var LABEL = { unclaimed: 'Unclaimed', claimed: 'Claimed', partial: 'Claimed · more waiting', empty: 'Nothing yet' };
+function pill(status) { return h('span', { class: 'pill p-' + status, text: LABEL[status] }); }
+function ago(iso) {
+  var m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.round(m / 60) + 'h ago';
+}
+function day(ts) { return ts ? new Date(ts * 1000).toISOString().slice(0, 10) : 'Never'; }
+function matches(status) {
+  if (ui.filter === 'all') return true;
+  if (ui.filter === 'unclaimed') return status === 'unclaimed' || status === 'partial';
+  if (ui.filter === 'never') return status === 'unclaimed';
+  return status === 'claimed' || status === 'partial';
+}
+function tile(k, v, s, hot) { return h('div', { class: 'tile' + (hot ? ' hot' : '') }, h('div', { class: 'k', text: k }), h('div', { class: 'v', text: v }), s ? h('div', { class: 's', text: s }) : null); }
+function th(label, key) {
+  if (!key) return h('div', { text: label });
+  var on = ui.sort === key;
+  return h('div', { class: 'r' }, h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: function () { ui.sort = key; drawList(); } },
+    label, h('span', { class: 'arrow', 'aria-hidden': 'true', text: on ? '↓' : '↕' })));
+}
+function tabLabel() { return ui.tab === 'coins' ? 'coin' : 'account'; }
+
+function drawList() {
+  if (!listBox) return;
+  var byId = {}, q = ui.q.toLowerCase(), list, n = 0;
+  S.devs.forEach(function (d) { byId[d.id] = d; });
+  if (ui.tab === 'coins') {
+    var by = { waiting: function (c) { return byId[c.devId].unclaimedSol; }, claimed: function (c) { return byId[c.devId].claimedSol; },
+      pending: function (c) { return c.pendingSol; }, share: function (c) { return c.shareBps; } };
+    var f = by[ui.sort] || by.waiting;
+    var rows = S.coins.filter(function (c) {
+      var d = byId[c.devId];
+      return matches(d.status) && (!q || [(c.symbol || ''), (c.name || ''), c.mint, (d.login || ''), d.id].join(' ').toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return f(b) - f(a); });
+    list = h('div', { class: 'list coins' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { text: 'Fees go to' }),
+      th('Share', 'share'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Undistributed', 'pending'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+    rows.forEach(function (c) {
+      var d = byId[c.devId];
+      list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
+        h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
+          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: c.name || 'Unnamed coin' }), copyChip(c.mint, 'coin address'))),
+        h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
+          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.coins.length + (d.coins.length === 1 ? ' coin' : ' coins') + ' pay this vault' }))),
+        h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }),
+        num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'), num(c.pendingSol, 'Undistributed'), pill(d.status),
+        h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
+    });
+  } else {
+    var dby = { waiting: function (d) { return d.unclaimedSol; }, claimed: function (d) { return d.claimedSol; },
+      coins: function (d) { return d.coins.length; }, last: function (d) { return d.lastClaimed || 0; } };
+    var g = dby[ui.sort] || dby.waiting;
+    var drows = S.devs.filter(function (d) { return matches(d.status) && (!q || ((d.login || '') + ' ' + d.id).toLowerCase().indexOf(q) >= 0); })
+      .sort(function (a, b) { return g(b) - g(a); });
+    list = h('div', { class: 'list devs' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'GitHub account' }),
+      th('Coins', 'coins'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+    drows.forEach(function (d) {
+      list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
+        h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
+          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.org ? 'Organization' : 'GitHub user' }), copyChip(d.vault, 'vault address'))),
+        h('div', { class: 'num', 'data-k': 'Coins', text: String(d.coins.length) }),
+        num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'),
+        h('div', { class: 'num' + (d.lastClaimed ? '' : ' zero'), 'data-k': 'Last claim', text: day(d.lastClaimed) }), pill(d.status),
+        h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
+    });
+  }
+  if (!n) list.appendChild(h('div', { class: 'empty', text: 'No ' + tabLabel() + 's match.' }));
+  listBox.replaceChildren(list);
+}
+
+function explorer() {
+  var t = S.totals, frag = document.createDocumentFragment();
+  frag.appendChild(h('section', { class: 'hero' },
+    h('span', { class: 'tag' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), S.demo ? 'Demo data' : 'Live on Solana'),
+    h('h1', null, h('span', { text: 'GitHub Creator Fees' })),
+    h('h2', { text: 'Pump.fun Fee Tracker' }),
+    h('p', null, 'Every coin on ', h('b', { text: 'Pump.fun' }), ' that routes its creator fees to a GitHub account: what the dev has claimed and what is still waiting in the vault.'),
+    h('div', { class: 'tiles' },
+      tile('Waiting to be claimed', sol(t.unclaimedSol) + ' SOL', usd(t.unclaimedSol), true),
+      tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
+      tile('Devs with a vault', t.devsClaimed + ' / ' + t.devs, 'have claimed · ' + t.devsUnclaimed + ' never have'),
+      tile('Coins tracked', String(t.coins), sol(t.pendingSol) + ' SOL undistributed'))));
+
+  var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
+    oninput: function (e) { ui.q = e.target.value.trim(); drawList(); } });
+  var status = h('select', { id: 'status', onchange: function (e) { ui.filter = e.target.value; drawList(); } },
+    h('option', { value: 'all', text: 'Any' }), h('option', { value: 'unclaimed', text: 'Fees waiting' }),
+    h('option', { value: 'never', text: 'Never claimed' }), h('option', { value: 'claimed', text: 'Has claimed' }));
+  status.value = ui.filter;
+  var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' });
+  ['coins', 'devs'].forEach(function (tab) {
+    seg.appendChild(h('button', { type: 'button', 'aria-pressed': ui.tab === tab ? 'true' : 'false', text: tab === 'coins' ? 'Coins' : 'Devs', onclick: function () {
+      ui.tab = tab; ui.sort = 'waiting';
+      Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b.textContent.toLowerCase() === tab ? 'true' : 'false'); });
+      drawList();
+    } }));
+  });
+  frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
+  listBox = h('div');
+  frag.appendChild(listBox);
+  frag.appendChild(h('p', { class: 'note', text: 'Waiting and Claimed are totals for the dev\u2019s vault across every coin that pays into it, because Pump keeps one vault per GitHub account. Undistributed is this coin\u2019s share of fees still in the coin\u2019s own fee vault.' }));
+  return frag;
+}
+
+function vaultPage(key) {
+  var k = decodeURIComponent(key).toLowerCase();
+  var d = S.devs.filter(function (x) { return (x.login || '').toLowerCase() === k || x.id === k; })[0];
+  var frag = document.createDocumentFragment();
+  listBox = null;
+  frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
+  if (!d) { frag.appendChild(h('div', { class: 'empty', text: 'No fee vault found for that GitHub account.' })); return frag; }
+  var coins = S.coins.filter(function (c) { return c.devId === d.id; });
+  var pending = coins.reduce(function (a, c) { return a + c.pendingSol; }, 0);
+  var tiles = h('div', { class: 'tiles' },
+    tile('Waiting in vault', sol(d.unclaimedSol) + ' SOL', usd(d.unclaimedSol), true),
+    tile('Claimed so far', sol(d.claimedSol) + ' SOL', 'Last claim: ' + day(d.lastClaimed)),
+    tile('Undistributed', sol(pending) + ' SOL', 'Moves to the vault when fees are distributed'));
+  if (d.stableUnclaimed || d.stableClaimed) tiles.appendChild(tile('USDC', d.stableUnclaimed.toFixed(2) + ' waiting', d.stableClaimed.toFixed(2) + ' claimed'));
+  frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
+    h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
+      h('div', null, h('h1', { style: 'margin:0', text: devName(d) }), h('div', { class: 'b', text: (d.org ? 'GitHub organization · ' : '') + coins.length + (coins.length === 1 ? ' coin routes' : ' coins route') + ' fees here' })),
+      pill(d.status)),
+    tiles));
+
+  var list = h('div', { class: 'list mine', style: 'margin-top:20px' },
+    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'Undistributed' }), h('div', { class: 'r', text: 'Trade' })));
+  coins.forEach(function (c, i) {
+    list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(i + 1) }),
+      h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
+        h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
+      h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }), num(c.pendingSol, 'Undistributed'),
+      h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
+  });
+  frag.appendChild(list);
+
+  var link = location.origin + location.pathname + devHref(d);
+  var copy = h('button', { type: 'button', class: 'btn big', text: 'Copy proof link', onclick: function () {
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = link; });
+  } });
+  frag.appendChild(h('div', { class: 'cols' },
+    h('section', { class: 'card' }, h('h2', { text: 'Is this you? Claim it' }),
+      h('ol', { class: 'steps' },
+        h('li', null, h('span', { text: 'Sign in on pump.fun, on the site or in the app.' })),
+        h('li', null, h('span', { text: 'Connect this GitHub account under your rewards settings. Pump checks that you own it.' })),
+        h('li', null, h('span', { text: 'Claim your creator fees. Pump sends them to your own wallet.' }))),
+      h('p', { class: 'note', text: 'Claiming does not endorse the coins, and nothing expires if you wait. Gitpay never holds funds and never asks for a seed phrase or a payment.' }),
+      h('div', { class: 'btns' }, h('a', { class: 'btn go', href: 'https://pump.fun', target: '_blank', rel: 'noopener noreferrer', text: 'Open pump.fun ↗' }))),
+    h('section', { class: 'card' }, h('h2', { text: 'Check it yourself' }),
+      h('p', { style: 'margin:0 0 8px;color:var(--muted)', text: 'The vault is an on-chain account derived from the GitHub user id. Anyone can verify the balance.' }),
+      h('div', { class: 'mono', text: d.vault }),
+      h('div', { class: 'btns' },
+        h('a', { class: 'btn big', href: 'https://solscan.io/account/' + d.vault, target: '_blank', rel: 'noopener noreferrer', text: 'View on Solscan ↗' }), copy),
+      h('h2', { style: 'margin-top:22px', text: 'Cash out to a bank' }),
+      h('p', { class: 'note', style: 'margin:0', text: 'Not connected yet. This is where a licensed payout partner turns claimed SOL into a bank transfer.' }))));
+  return frag;
+}
+
+function render() {
+  if (!S) return;
+  var m = route.match(/^#\/gh\/(.+)$/);
+  app.replaceChildren(m ? vaultPage(m[1]) : explorer());
+  if (!m) drawList();
+  document.getElementById('fresh').textContent = S.demo ? 'Demo data' : 'Updated ' + ago(S.updatedAt);
+  var b = document.getElementById('banner');
+  b.replaceChildren();
+  if (S.demo) b.appendChild(h('div', { class: 'banner', text: 'Demo data. These accounts, coins and amounts are made up. Set SOLANA_RPC_URL on the server to index mainnet.' }));
+  else if (S.coinsError) b.appendChild(h('div', { class: 'banner', text: 'Coin links could not be loaded this time. Dev totals below are live.' }));
+  else if (S.stale) b.appendChild(h('div', { class: 'banner', text: 'The last refresh failed, so these figures may be out of date.' }));
+}
+window.addEventListener('hashchange', function () { route = location.hash; render(); window.scrollTo(0, 0); });
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.getAttribute('href')); }
+});
+
+function load(first) {
+  if (window.__SNAPSHOT__) { S = window.__SNAPSHOT__; render(); return; }
+  fetch('api/snapshot').then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Index not ready'); return j; }); })
+    .then(function (j) { S = j; if (S.coinsError && first) ui.tab = 'devs'; if (first || !listBox) render(); else drawList(); })
+    .catch(function (err) { if (!S) app.replaceChildren(h('p', { class: 'empty', text: err.message })); });
+}
+load(true);
+setInterval(function () { if (!window.__SNAPSHOT__) load(false); }, 60000);
+</script>
+</body>
+</html>

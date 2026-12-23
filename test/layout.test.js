@@ -1,0 +1,75 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { Keypair } = require('@solana/web3.js');
+const L = require('../src/layout');
+const { demoSnapshot } = require('../src/demo');
+
+function socialAccount(userId, platform, { fixed = false, claimed = 5n, last = 7n, stable = 9n } = {}) {
+  const idBuf = Buffer.from(userId);
+  const body = Buffer.alloc(fixed ? 20 : idBuf.length);
+  idBuf.copy(body);
+  const head = Buffer.alloc(14);
+  L.DISC.socialFeePda.copy(head);
+  head[8] = 254; head[9] = 1; head.writeUInt32LE(idBuf.length, 10);
+  const tail = Buffer.alloc(25 + 120);
+  tail[0] = platform; tail.writeBigUInt64LE(claimed, 1); tail.writeBigUInt64LE(last, 9); tail.writeBigUInt64LE(stable, 17);
+  return Buffer.concat([head, body, tail]);
+}
+
+test('decodes a GitHub vault in plain Borsh layout', () => {
+  const addr = L.socialVaultAddress('583231', L.PLATFORM_GITHUB);
+  const d = L.decodeSocialFeePda(addr, socialAccount('583231', 2, { claimed: 1234567890n }));
+  assert.equal(d.userId, '583231');
+  assert.equal(d.platform, 2);
+  assert.equal(d.totalClaimed, 1234567890n);
+  assert.equal(d.totalStableClaimed, 9n);
+});
+
+test('decodes the fixed 20-byte id layout too', () => {
+  const addr = L.socialVaultAddress('42', 2);
+  const d = L.decodeSocialFeePda(addr, socialAccount('42', 2, { fixed: true, claimed: 77n }));
+  assert.equal(d.userId, '42');
+  assert.equal(d.totalClaimed, 77n);
+});
+
+test('rejects a vault whose address does not match its seeds', () => {
+  const other = Keypair.generate().publicKey;
+  assert.equal(L.decodeSocialFeePda(other, socialAccount('583231', 2)), null);
+});
+
+test('rejects other account types and keeps other platforms apart', () => {
+  const addr = L.socialVaultAddress('1', 1);
+  assert.equal(L.decodeSocialFeePda(addr, Buffer.alloc(200)), null);
+  assert.equal(L.decodeSocialFeePda(addr, socialAccount('1', 1)).platform, 1);
+});
+
+test('decodes a sharing config and its shareholders', () => {
+  const mint = Keypair.generate().publicKey, admin = Keypair.generate().publicKey;
+  const a = L.socialVaultAddress('583231', 2), b = Keypair.generate().publicKey;
+  const buf = Buffer.alloc(1024);
+  L.DISC.sharingConfig.copy(buf);
+  buf[8] = 255; buf[9] = 2; buf[10] = 1;
+  mint.toBuffer().copy(buf, 11); admin.toBuffer().copy(buf, 43); buf[75] = 1;
+  buf.writeUInt32LE(2, 76);
+  a.toBuffer().copy(buf, 80); buf.writeUInt16LE(7000, 112);
+  b.toBuffer().copy(buf, 114); buf.writeUInt16LE(3000, 146);
+  const c = L.decodeSharingConfig(buf.subarray(0, L.SHARING_CONFIG_SLICE));
+  assert.equal(c.mint, mint.toBase58());
+  assert.equal(c.adminRevoked, true);
+  assert.equal(c.active, true);
+  assert.deepEqual(c.shareholders, [{ address: a.toBase58(), shareBps: 7000 }, { address: b.toBase58(), shareBps: 3000 }]);
+});
+
+test('demo snapshot is consistent', () => {
+  const s = demoSnapshot();
+  assert.equal(s.demo, true);
+  assert.equal(s.totals.devs, 12);
+  assert.equal(s.totals.coins, 16);
+  const dev = s.devs.find((d) => d.login === 'sample-dev');
+  assert.equal(dev.status, 'unclaimed');
+  assert.equal(dev.coins.length, 3);
+  assert.ok(Math.abs(s.totals.unclaimedSol - s.devs.reduce((a, d) => a + d.unclaimedSol, 0)) < 1e-9);
+  const queue = s.coins.find((c) => c.symbol === 'QUEUE');
+  assert.ok(Math.abs(queue.pendingSol - 1.9) < 1e-6);
+});

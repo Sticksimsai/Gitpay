@@ -1,0 +1,114 @@
+'use strict';
+// Account layouts for Pump.fun's fee program, taken from the public IDL
+// (pump-fun/pump-public-docs, idl/pump_fees.json). Pure functions, no network.
+const { PublicKey } = require('@solana/web3.js');
+
+const PFEE_PROGRAM = new PublicKey('pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ');
+const PUMP_PROGRAM = new PublicKey('6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P');
+const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
+const ATA_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
+const USDC_MINT = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+
+const DISC = {
+  socialFeePda: Buffer.from([139, 96, 53, 17, 42, 169, 206, 150]),
+  sharingConfig: Buffer.from([216, 74, 9, 0, 56, 140, 93, 75]),
+};
+
+// The fee program's platform byte. GitHub = 2 is not in the public IDL (it
+// only says "0=pump, 1=twitter, etc."), so every decoded vault is re-derived
+// from its seeds and dropped if the address does not match.
+const PLATFORM_GITHUB = 2;
+
+function socialVaultAddress(userId, platform) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from('social-fee-pda'), Buffer.from(String(userId)), Buffer.from([platform])],
+    PFEE_PROGRAM
+  )[0];
+}
+
+function sharingConfigAddress(mint) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from('sharing-config'), new PublicKey(mint).toBuffer()], PFEE_PROGRAM)[0];
+}
+
+// Undistributed creator fees for a coin sit here until someone cranks the distribution.
+function creatorVaultAddress(sharingConfig) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from('creator-vault'), new PublicKey(sharingConfig).toBuffer()], PUMP_PROGRAM)[0];
+}
+
+function ataAddress(owner, mint) {
+  return PublicKey.findProgramAddressSync(
+    [new PublicKey(owner).toBuffer(), TOKEN_PROGRAM.toBuffer(), new PublicKey(mint).toBuffer()],
+    ATA_PROGRAM)[0];
+}
+
+function readTail(data, off) {
+  if (data.length < off + 25) return null;
+  return {
+    platform: data[off],
+    totalClaimed: data.readBigUInt64LE(off + 1),
+    lastClaimed: data.readBigUInt64LE(off + 9),
+    totalStableClaimed: data.readBigUInt64LE(off + 17),
+  };
+}
+
+/**
+ * SocialFeePda: bump u8, version u8, user_id string, platform u8,
+ * total_claimed u64, last_claimed u64, total_stable_claimed u64.
+ * The string is tried as plain Borsh (length + content) and as a fixed
+ * 20-byte slot; the reading whose seeds re-derive `address` wins.
+ * Returns null for anything that is not a verifiable vault.
+ */
+function decodeSocialFeePda(address, data) {
+  if (data.length < 14 || !data.subarray(0, 8).equals(DISC.socialFeePda)) return null;
+  const len = data.readUInt32LE(10);
+  if (len === 0 || len > 20 || data.length < 14 + len) return null;
+  const userId = data.subarray(14, 14 + len).toString('utf8');
+  if (!/^[0-9A-Za-z_.-]{1,20}$/.test(userId)) return null;
+  const want = new PublicKey(address);
+  for (const off of [14 + len, 34]) {
+    const tail = readTail(data, off);
+    if (!tail) continue;
+    if (socialVaultAddress(userId, tail.platform).equals(want)) {
+      return { bump: data[8], version: data[9], userId, ...tail };
+    }
+  }
+  return null;
+}
+
+/**
+ * SharingConfig: bump u8, version u8, status u8 (0 paused, 1 active),
+ * mint pubkey, admin pubkey, admin_revoked bool, shareholders vec<(pubkey, u16)>.
+ * Works on a data slice as long as it covers the shareholders it lists.
+ */
+function decodeSharingConfig(data) {
+  if (data.length < 80 || !data.subarray(0, 8).equals(DISC.sharingConfig)) return null;
+  const count = data.readUInt32LE(76);
+  if (count > 10) return null;
+  const shareholders = [];
+  for (let i = 0; i < count; i++) {
+    const off = 80 + i * 34;
+    if (data.length < off + 34) return null;
+    shareholders.push({
+      address: new PublicKey(data.subarray(off, off + 32)).toBase58(),
+      shareBps: data.readUInt16LE(off + 32),
+    });
+  }
+  return {
+    version: data[9],
+    active: data[10] === 1,
+    mint: new PublicKey(data.subarray(11, 43)).toBase58(),
+    admin: new PublicKey(data.subarray(43, 75)).toBase58(),
+    adminRevoked: data[75] === 1,
+    shareholders,
+  };
+}
+
+const SHARING_CONFIG_SLICE = 80 + 34 * 10;
+
+module.exports = {
+  PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
+  socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
+  decodeSocialFeePda, decodeSharingConfig,
+};

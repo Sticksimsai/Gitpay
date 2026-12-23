@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: gitpay
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: SOLANA_RPC_URL
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
