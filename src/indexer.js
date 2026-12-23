@@ -130,36 +130,73 @@ function authHeader(token) {
   return token.includes(':') ? `Basic ${Buffer.from(token).toString('base64')}` : `Bearer ${token}`;
 }
 
-/** GitHub numeric id -> login. Cached on disk; capped per run to stay inside GitHub's rate limit. */
 const KNOWN = require('./known-profiles.json');
-async function resolveLogins(ids, token) {
-  const cache = loadCache();
+let githubQuietUntil = 0; // set when GitHub says no, so page views do not keep asking
+
+/** One account's public profile, and its three most-starred projects when `withRepos` is set. */
+async function fetchProfile(id, token, withRepos) {
   const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
   if (token) headers.Authorization = authHeader(token);
-  let budget = token ? 2000 : 40;
+  try {
+    const u = await fetchJson(`https://api.github.com/user/${id}`, { headers }, 8000);
+    const p = {
+      login: u.login, name: u.name || null, type: u.type || 'User', bio: L.cleanText(u.bio, 220),
+      x: /^\w{1,15}$/.test(u.twitter_username || '') ? u.twitter_username : null, followers: u.followers || 0,
+      repoCount: u.public_repos || 0, since: Number(String(u.created_at).slice(0, 4)) || null,
+    };
+    if (withRepos) {
+      const repos = await fetchJson(`https://api.github.com/users/${encodeURIComponent(u.login)}/repos?per_page=100&sort=pushed&type=owner`, { headers }, 8000);
+      p.repos = repos.filter((r) => !r.fork).sort((x, y) => y.stargazers_count - x.stargazers_count).slice(0, 3)
+        .map((r) => ({ name: r.name, about: L.cleanText(r.description, 140), stars: r.stargazers_count, lang: L.cleanText(r.language, 24) }));
+    }
+    return p;
+  } catch (err) {
+    if (/ 403| 429/.test(err.message)) githubQuietUntil = Date.now() + 15 * 60000;
+    throw err;
+  }
+}
+
+let firstNaming = true;
+/** GitHub numeric id -> profile. Cached on disk; without a token it leaves part of GitHub's 60 an hour for page views. */
+async function resolveLogins(ids, token) {
+  const cache = loadCache();
+  let budget = token ? 2000 : firstNaming ? 34 : 4;
+  firstNaming = false;
   for (const [rank, id] of ids.entries()) {
     if (cache[id] || budget <= 0 || !/^\d+$/.test(id)) continue;
-    budget--;
-    try {
-      const u = await fetchJson(`https://api.github.com/user/${id}`, { headers });
-      cache[id] = {
-        login: u.login, name: u.name || null, type: u.type || 'User', bio: L.cleanText(u.bio, 220),
-        x: /^\w{1,15}$/.test(u.twitter_username || '') ? u.twitter_username : null, followers: u.followers || 0,
-      };
-      if (rank < 12) { // the accounts shown as cards also get their best-known project
-        budget--;
-        const repos = await fetchJson(`https://api.github.com/users/${encodeURIComponent(u.login)}/repos?per_page=100&sort=pushed&type=owner`, { headers });
-        const best = repos.filter((r) => !r.fork).sort((a, b) => b.stargazers_count - a.stargazers_count)[0];
-        if (best) cache[id].repo = { name: best.name, about: L.cleanText(best.description, 160), stars: best.stargazers_count };
-      }
-    } catch (err) {
+    const withRepos = rank < 8;
+    budget -= withRepos ? 2 : 1;
+    try { cache[id] = await fetchProfile(id, token, withRepos); }
+    catch (err) {
       if (/ 403| 429/.test(err.message)) break;
       if (/ 404/.test(err.message)) cache[id] = { login: null, gone: true };
     }
   }
-  saveCache(cache);
+  saveCache({ ...loadCache(), ...cache });
   // Until GitHub answers, the biggest accounts keep the profile we last saw.
   return { ...KNOWN, ...cache };
+}
+
+function profileFields(who) {
+  const repos = who.repos || (who.repo ? [who.repo] : []);
+  return {
+    login: who.login || null, name: who.name || null, bio: who.bio || null, x: who.x || null, followers: who.followers || 0,
+    repoCount: who.repoCount || 0, since: who.since || null, repos, org: who.type === 'Organization',
+  };
+}
+
+const enriching = new Map();
+/** Fills in a profile when somebody opens the page. Waits briefly; the page works without it. */
+async function enrichDev(dev, token) {
+  if (!/^\d+$/.test(dev.id) || (dev.since && dev.repos.length)) return;
+  if (!enriching.has(dev.id)) {
+    const have = loadCache()[dev.id];
+    if (have && have.repos) { Object.assign(dev, profileFields(have)); return; }
+    if (Date.now() < githubQuietUntil) return;
+    enriching.set(dev.id, fetchProfile(dev.id, token, true).then((p) => { saveCache({ ...loadCache(), [dev.id]: p }); return p; }).catch(() => null).finally(() => enriching.delete(dev.id)));
+  }
+  const p = await Promise.race([enriching.get(dev.id), sleep(2500)]);
+  if (p) Object.assign(dev, profileFields(p));
 }
 
 const metaCache = new Map(); // mint -> { symbol, name, image }; names do not change
@@ -240,7 +277,7 @@ function assemble({ vaults, stable, coins, logins, meta, solUsd, demo }) {
   const devs = vaults.map((v) => {
     const who = logins[v.id] || {};
     const d = {
-      id: v.id, login: who.login || null, name: who.name || null, bio: who.bio || null, x: who.x || null, followers: who.followers || 0, repo: who.repo || null, org: who.type === 'Organization',
+      id: v.id, ...profileFields(who),
       avatar: /^\d+$/.test(v.id) ? `https://avatars.githubusercontent.com/u/${v.id}?s=96` : null,
       vault: v.vault,
       unclaimedSol: v.unclaimedLamports / LAMPORTS, claimedSol: v.claimedLamports / LAMPORTS,
@@ -342,4 +379,4 @@ async function lookupLogin(login, token) {
   return { id: String(u.id), login: u.login };
 }
 
-module.exports = { runIndex, assemble, lookupLogin, nameCoins };
+module.exports = { enrichDev, runIndex, assemble, lookupLogin, nameCoins };

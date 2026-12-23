@@ -41,6 +41,16 @@ function readPayouts(tx, vault) {
   return out;
 }
 
+/** The last 12 months up to now, empty ones included, so gaps in support are visible. */
+function monthly(months, now = new Date()) {
+  const first = [...months.keys()].sort()[0], out = [];
+  for (let i = 11; i >= 0 && first; i--) {
+    const m = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7);
+    if (m >= first) out.push({ month: m, sol: (months.get(m) || 0) / LAMPORTS });
+  }
+  return out;
+}
+
 class PayoutHistory {
   constructor(rpcUrl) {
     this.rpcUrl = rpcUrl;
@@ -122,7 +132,7 @@ class PayoutHistory {
     let job = this.jobs.get(devId);
     const stale = job && (job.state === 'done' || job.state === 'failed') && Date.now() - job.at > (job.state === 'done' ? 600000 : 60000);
     if (!job) {
-      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), other: 0, capped: false, missed: [], retries: 0, claims: [] };
+      job = { devId, vault, state: 'queued', read: 0, found: 0, at: 0, newest: null, pending: null, paid: new Map(), stats: new Map(), months: new Map(), other: 0, capped: false, missed: [], retries: 0, claims: [] };
       this.jobs.set(devId, job);
       this.queue[front ? 'unshift' : 'push'](job);
     } else if (stale) {
@@ -179,7 +189,17 @@ class PayoutHistory {
       for (const [i, tx] of txs.entries()) {
         if (!tx) { job.missed.push(batch[i]); job.read++; continue; }
         const p = readPayouts(tx, job.vault);
-        for (const [mint, v] of p.byMint) job.paid.set(mint, (job.paid.get(mint) || 0) + v);
+        for (const [mint, v] of p.byMint) {
+          job.paid.set(mint, (job.paid.get(mint) || 0) + v);
+          const at = tx.blockTime || null, s = job.stats.get(mint) || { n: 0, first: at, last: at };
+          s.n++;
+          if (at) {
+            s.first = Math.min(s.first || at, at); s.last = Math.max(s.last || at, at);
+            const month = new Date(at * 1000).toISOString().slice(0, 7);
+            job.months.set(month, (job.months.get(month) || 0) + v);
+          }
+          job.stats.set(mint, s);
+        }
         job.other += p.other;
         job.claims.push(...p.claims);
         job.read++;
@@ -201,8 +221,10 @@ class PayoutHistory {
   view(job) {
     let sum = 0;
     for (const v of job.paid.values()) sum += v;
-    return { state: job.state, read: job.read, found: job.found, capped: job.capped, missed: job.missed.length, paidSol: sum / LAMPORTS, otherSol: job.other / LAMPORTS };
+    let payments = 0, last = null;
+    for (const s of job.stats.values()) { payments += s.n; if (s.last > last) last = s.last; }
+    return { months: monthly(job.months), payments, lastPaid: last, coinsPaid: job.paid.size, state: job.state, read: job.read, found: job.found, capped: job.capped, missed: job.missed.length, paidSol: sum / LAMPORTS, otherSol: job.other / LAMPORTS };
   }
 }
 
-module.exports = { PayoutHistory, readPayouts };
+module.exports = { monthly, PayoutHistory, readPayouts };

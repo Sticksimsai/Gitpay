@@ -260,3 +260,24 @@ test('saved profiles are well formed', () => {
     assert.match(id, /^\d+$/); assert.match(p.login, /^[A-Za-z0-9-]{1,39}$/); assert.ok(['User', 'Organization'].includes(p.type));
   }
 });
+
+test('community links only accept safe addresses', async () => {
+  const { Community, sources, readAbout } = require('../src/community');
+  const cid = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy';
+  assert.equal(sources(`https://ipfs.io/ipfs/${cid}`)[0], `https://ipfs.io/ipfs/${cid}`);
+  assert.equal(sources(`https://evil.example/ipfs/${cid}`)[0], `https://ipfs.io/ipfs/${cid}`);
+  for (const bad of ['http://169.254.169.254/x', 'https://localhost/x', 'https://notpump.fun/a', 'https://pump.fun.evil.com/a', 'file:///etc/passwd', '', null]) assert.deepEqual(sources(bad), []);
+  const a = readAbout({ description: ' hi\n there ', twitter: 'https://x.com/a', telegram: 'https://evil.example/t', website: 'javascript:alert(1)' });
+  assert.deepEqual(a, { about: 'hi there', x: 'https://x.com/a', telegram: null, website: null });
+  const mint = Keypair.generate().publicKey.toBase58();
+  const meta = Buffer.concat([Buffer.from([4]), Buffer.alloc(64), str('N'), str('S'), str(`https://ipfs.io/ipfs/${cid}`)]);
+  let call = 0;
+  const c = new Community(async () => [call++ ? meta : null], async () => ({ description: 'd' }));
+  assert.equal((await c.get([mint]))[mint].about, 'd');
+});
+
+test('monthly support keeps empty months', () => {
+  const { monthly } = require('../src/history');
+  const m = monthly(new Map([['2026-09', 2e9], ['2026-11', 1e9]]), new Date('2026-12-05T00:00:00Z'));
+  assert.deepEqual(m.map((x) => [x.month, x.sol]), [['2026-09', 2], ['2026-10', 0], ['2026-11', 1], ['2026-12', 0]]);
+});

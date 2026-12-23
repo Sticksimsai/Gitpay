@@ -30,12 +30,17 @@ var Motion = (function () {
     return box;
   }
 
-  function stagger(nodes) {
-    nodes.forEach(function (n, i) {
-      n.style.setProperty('--i', i); n.classList.add('enter');
-      n.addEventListener('animationend', function (e) { if (e.target === n) n.classList.remove('enter'); });
-    });
+  function play(n, i) {
+    n.style.setProperty('--i', i); n.classList.add('enter', 'play');
+    n.querySelectorAll('.v').forEach(count);
+    n.addEventListener('animationend', function (e) { if (e.target === n) n.classList.remove('enter'); });
+    setTimeout(function () { n.classList.remove('play', 'enter'); }, 3600); // never leave a card part way through
   }
+  /** Plays each entrance as it scrolls into view. Cards that arrive together are dealt one after another. */
+  var watch = window.IntersectionObserver ? new IntersectionObserver(function (es) {
+    es.filter(function (e) { return e.isIntersecting; }).forEach(function (e, i) { watch.unobserve(e.target); play(e.target, i); });
+  }) : null;
+  function stagger(nodes) { if (calm.matches || !watch) return; nodes.forEach(function (n) { watch.observe(n); }); }
 
   /** Counts a figure up to its value, then restores the exact text. */
   function count(node) {
@@ -54,10 +59,7 @@ var Motion = (function () {
     setTimeout(function () { node.textContent = end; }, 1500); // a hidden tab pauses frames
   }
 
-  function enter(root) {
-    stagger(Array.prototype.slice.call(root.querySelectorAll('.tile, .card')).slice(0, 12));
-    root.querySelectorAll('.tile .v').forEach(count);
-  }
+  function enter(root) { stagger(Array.prototype.slice.call(root.querySelectorAll('.tile, .card, .title, .chaps > li'))); }
   function rows(root, from) { stagger(Array.prototype.slice.call(root.querySelectorAll('.row')).slice(from || 0, (from || 0) + 12)); }
   function claimed(box) { box.classList.add('just'); setTimeout(function () { box.classList.remove('just'); }, 1600); }
 
@@ -66,6 +68,10 @@ var Motion = (function () {
     if (!c || e.pointerType === 'touch') return;
     var r = c.getBoundingClientRect();
     c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    if (c.classList.contains('tilt')) { // leans towards the pointer; larger cards lean less
+      var most = Math.min(5, 1500 / r.width);
+      c.style.setProperty('--ry', ((e.clientX - r.left) / r.width - 0.5) * most + 'deg'); c.style.setProperty('--rx', (0.5 - (e.clientY - r.top) / r.height) * most + 'deg');
+    }
   }, { passive: true });
 
   return { loader: loader, skeleton: skeleton, enter: enter, rows: rows, claimed: claimed };

@@ -1,11 +1,12 @@
 'use strict';
 const path = require('path');
 const express = require('express');
-const { runIndex, lookupLogin, nameCoins } = require('./indexer');
+const { enrichDev, runIndex, lookupLogin, nameCoins } = require('./indexer');
 const { listRows, coinsOf } = require('./query');
 const { Market } = require('./market');
+const { Community } = require('./community');
 const { demoSnapshot } = require('./demo');
-const { PayoutHistory } = require('./history');
+const { PayoutHistory, monthly } = require('./history');
 const { createAuth } = require('./auth');
 
 const PORT = process.env.PORT || 3000;
@@ -14,10 +15,12 @@ const DEMO = process.env.DEMO === '1' || !RPC_URL;
 const REFRESH_MS = Math.max(60, Number(process.env.REFRESH_SECONDS) || 600) * 1000;
 
 const history = DEMO ? null : new PayoutHistory(RPC_URL);
-const market = new Market(async (keys) => {
+const getAccounts = async (keys) => {
   const r = await history.call('getMultipleAccounts', [keys.map((k) => k.toBase58()), { encoding: 'base64', commitment: 'confirmed' }]);
   return r.value.map((a) => (a ? Buffer.from(a.data[0], 'base64') : null));
-});
+};
+const market = new Market(getAccounts);
+const community = new Community(getAccounts);
 const FEATURED = 6;
 const PRELOAD = 25; // biggest vaults read in the background, so their pages open complete
 
@@ -54,6 +57,14 @@ function demoPaid(dev) {
   const parts = mine.map((c, i) => 1 / (i + 1)), all = parts.reduce((a, x) => a + x, 0);
   return new Map(mine.map((c, i) => [c.mint, ((dev.unclaimedSol + dev.claimedSol) * parts[i] / all) * 1e9]));
 }
+
+/** Demo only: made-up payout dates, so the support section has something to draw. */
+function demoPayouts(dev, paid) {
+  const now = new Date(), total = [...paid.values()].reduce((a, v) => a + v, 0), shape = [2, 9, 6, 3, 4, 1, 2, 1], sum = 28;
+  const months = new Map(total ? shape.map((v, i) => [new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 7 + i, 1)).toISOString().slice(0, 7), total * v / sum]) : []);
+  return { state: 'done', read: 1, found: 1, capped: false, otherSol: 0, paidSol: total / 1e9, coinsPaid: paid.size, payments: paid.size * 14, lastPaid: Math.floor(Date.now() / 1000) - 86400 * 3, months: monthly(months) };
+}
+const paidStats = (job, mint) => (job ? job.stats.get(mint) || null : { n: 14, first: 1780000000, last: Math.floor(Date.now() / 1000) - 86400 * 3 });
 
 async function refresh() {
   if (running) return;
@@ -124,6 +135,7 @@ app.get('/api/dev/:key', async (req, res) => {
     if (hit) dev = { ...hit, login: u.login };
   }
   if (!dev) return res.status(404).json({ error: 'No fees found for @' + key });
+  if (!DEMO) await enrichDev(dev, GITHUB_AUTH);
   const job = history && history.request(dev.id, dev.vault, true);
   const paid = job ? job.paid : demoPaid(dev);
   let coins = coinsOf(snapshot, dev.id, 100, paid);
@@ -131,11 +143,11 @@ app.get('/api/dev/:key', async (req, res) => {
     await nameCoins(RPC_URL, coins.map((c) => c.mint));
     coins = coinsOf(snapshot, dev.id, 100, paid);
   }
-  const payouts = job ? history.view(job) : { state: 'done', read: 1, found: 1, capped: false, otherSol: 0 };
+  const payouts = job ? history.view(job) : demoPayouts(dev, paid);
   // What reached the vault, less what was traced: shown, never hidden.
   payouts.untracedSol = job ? Math.max(0, dev.unclaimedSol + dev.claimedSol - payouts.paidSol - payouts.otherSol) : 0;
   const top = Math.min(100, Math.max(1, Number.parseInt(req.query.top, 10) || 100));
-  const shown = coins.slice(0, top);
+  const shown = coins.slice(0, top).map((c) => ({ ...c, paidStats: paidStats(job, c.mint) }));
   res.json({ dev, coins: [...await withCaps(shown.slice(0, 10)), ...shown.slice(10).map((c) => ({ ...c, capUsd: DEMO ? 1000 : market.get(c.mint) }))], payouts });
 });
 
@@ -144,6 +156,14 @@ app.get('/api/caps', async (req, res) => {
   const mints = String(req.query.mints || '').split(',').filter((m) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)).slice(0, 25);
   const rows = await withCaps(mints.map((mint) => ({ mint }))).catch(() => []);
   res.json(Object.fromEntries(rows.map((r) => [r.mint, r.capUsd])));
+});
+
+// What each coin's creator says about it. Loaded after the page, because these files can be slow.
+app.get('/api/community', async (req, res) => {
+  const mints = String(req.query.mints || '').split(',').filter((m) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)).slice(0, 6);
+  if (DEMO) return res.json(Object.fromEntries(mints.map((m) => [m, { about: 'A made-up community that likes this made-up dev. This text shows where a coin\u2019s own description goes.', x: 'https://x.com/example', telegram: null, website: 'https://example.com/' }])));
+  const known = mints.filter((m) => snapshot.meta.has(m)); // only coins this site lists
+  res.json(await community.get(known).catch(() => ({})));
 });
 
 // ---- Signed-in devs ----
@@ -197,14 +217,15 @@ app.get('/api/me/receipts/:id.csv', (req, res) => {
 // The cards at the top of the site: who the money is for, and which coin most of it came from.
 app.get('/api/featured', async (req, res) => {
   const devs = topDevs(FEATURED);
-  const picks = devs.map((d) => coinsOf(snapshot, d.id, 1, paidTo(d))[0] || null);
-  if (!DEMO) await nameCoins(RPC_URL, picks.filter(Boolean).map((c) => c.mint));
-  const caps = new Map((await withCaps(picks.filter(Boolean))).map((c) => [c.mint, c.capUsd]));
+  const pick = (d) => coinsOf(snapshot, d.id, 3, paidTo(d));
+  let picks = devs.map(pick);
+  if (!DEMO) { await nameCoins(RPC_URL, picks.flat().map((c) => c.mint)); picks = devs.map(pick); }
+  const caps = new Map((await withCaps(picks.flat())).map((c) => [c.mint, c.capUsd]));
   res.json(devs.map((dev, i) => {
     const job = history && history.jobs.get(dev.id);
     const counted = !history || (job && (job.state === 'done' || job.state === 'updating'));
-    const c = picks[i] && coinsOf(snapshot, dev.id, 1, paidTo(dev))[0];
-    return { dev, counted, coin: c ? { ...c, capUsd: caps.get(c.mint) ?? null, part: counted && dev.totalSol + dev.claimedSol > 0 ? Math.min(1, c.earnedSol / (dev.totalSol + dev.claimedSol)) : null } : null };
+    const all = dev.totalSol + dev.claimedSol;
+    return { dev, counted, coins: picks[i].map((c) => ({ ...c, capUsd: caps.get(c.mint) ?? null, part: counted && all > 0 ? Math.min(1, c.earnedSol / all) : null })) };
   }));
 });
 

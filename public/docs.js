@@ -41,6 +41,8 @@ var Docs = (function () {
           ['Claimed', 'What has left the vault, from Pump\u2019s own on-chain counter. It may include SOL someone sent to the vault directly.'],
           ['Earned for dev', 'On a dev\u2019s page: what one coin has earned them in total, claimed or not.'],
           ['Market cap', 'What all of a coin\u2019s tokens are worth at its current price on Pump. A dash means there is no price to read.'],
+          ['Community support', 'What coins have paid into the vault, month by month and coin by coin. It is counted from the vault\u2019s own transactions on Solana.'],
+          ['Coin descriptions and links', 'Written by whoever launched the coin. Gitpay shows them as they are and doesn\u2019t check them.'],
           ['Split locked', 'The coin\u2019s fee split can no longer be changed.']]),
         p('Dollar amounts use the current SOL price, not the price on the day a fee was earned.')),
 

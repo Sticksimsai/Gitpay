@@ -136,18 +136,33 @@ function readNameSymbol(data, off) {
   return { name: cleanText(out[0], 48), symbol: cleanText(out[1], 16) };
 }
 
+/** The third string, after name and symbol: where the coin's metadata file lives. */
+function readUri(data, off) {
+  for (let i = 0; i < 3; i++) {
+    if (data.length < off + 4) return null;
+    const len = data.readUInt32LE(off);
+    if (len > 512 || data.length < off + 4 + len) return null;
+    if (i === 2) return cleanText(data.subarray(off + 4, off + 4 + len).toString('utf8'), 400);
+    off += 4 + len;
+  }
+  return null;
+}
+function metaplexUri(data) { return data.length > 65 && data[0] === 4 ? readUri(data, 65) : null; }
+
 /** Metaplex metadata account: key u8, update authority, mint, then name and symbol. */
 function decodeMetaplexMetadata(data) {
   return data.length > 65 && data[0] === 4 ? readNameSymbol(data, 65) : null;
 }
 
 /** Token-2022 mint with the TokenMetadata extension (type 19) stored on the mint itself. */
-function decodeToken2022Metadata(data) {
+function decodeToken2022Metadata(data) { const m = tokenMetadata(data); return m && readNameSymbol(m, 64); }
+function token2022Uri(data) { const m = tokenMetadata(data); return m && readUri(m, 64); }
+function tokenMetadata(data) {
   let off = 166; // 165-byte padded base + 1 byte account type
   while (data.length >= off + 4) {
     const type = data.readUInt16LE(off), len = data.readUInt16LE(off + 2);
     if (type === 0) return null;
-    if (type === 19) return readNameSymbol(data.subarray(off + 4, off + 4 + len), 64);
+    if (type === 19) return data.subarray(off + 4, off + 4 + len);
     off += 4 + len;
   }
   return null;
@@ -198,5 +213,5 @@ const SHARING_CONFIG_SLICE = 80 + 34 * 10;
 module.exports = {
   PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
   address, PUMP_PROGRAM_ID, PFEE_PROGRAM_ID, WSOL, decodeClaimedEvent, decodeDistributeEvent, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
-  decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata,
+  decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata, metaplexUri, token2022Uri,
 };

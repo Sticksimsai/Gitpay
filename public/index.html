@@ -63,8 +63,8 @@ button,input,select{font:inherit;color:inherit}
 .upd{font-size:13px;color:var(--muted)}
 .list{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
 .head,.row{display:grid;gap:12px;align-items:center;padding:0 16px}
-.coins .head,.coins .row{grid-template-columns:28px minmax(170px,1.5fr) minmax(150px,1.2fr) 70px repeat(3,minmax(104px,.8fr)) 150px 112px}
-.devs .head,.devs .row{grid-template-columns:28px minmax(190px,1.8fr) 128px repeat(3,minmax(110px,1fr)) 150px 112px}
+.coins .head,.coins .row{grid-template-columns:28px minmax(170px,1.5fr) minmax(150px,1.2fr) 70px repeat(3,minmax(104px,.8fr)) 176px 92px}
+.devs .head,.devs .row{grid-template-columns:28px minmax(190px,1.8fr) 128px repeat(3,minmax(110px,1fr)) 176px 92px}
 .mine .head,.mine .row{grid-template-columns:28px minmax(170px,2fr) 80px minmax(100px,.8fr) minmax(130px,1fr) 150px}
 .head{min-height:40px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .head button{background:none;border:0;padding:8px 0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
@@ -135,9 +135,11 @@ button,input,select{font:inherit;color:inherit}
   <div id="banner"></div>
   <main id="app"><div class="loading"><svg class="loader" width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><path class="ld-track" d="M38.18 12.98A20 20 0 1 0 52 32H35"/><path class="ld-run" pathLength="100" d="M38.18 12.98A20 20 0 1 0 52 32H35"/><circle class="ld-node" cx="48" cy="19.4" r="5.6"/><circle class="ld-coin" r="7"/></svg><p role="status">Fetching vault data…</p></div></main>
 </div>
+<script src="icons.js"></script>
 <script src="motion.js"></script>
 <script src="film.js"></script>
 <script src="docs.js"></script>
+<script src="dev.js"></script>
 <script>
 'use strict';
 var S = null, ui = { tab: 'devs', filter: 'all', sort: 'waiting', q: '', min: '1' };
@@ -191,22 +193,24 @@ function cap(n) {
 }
 function capCell(n) { return h('div', { class: 'num' + (n ? '' : ' zero'), 'data-k': 'Market cap', text: cap(n) }); }
 function copyChip(value, label) {
-  var b = h('button', { type: 'button', class: 'chip', 'aria-label': 'Copy ' + label + ' ' + value, text: short(value) });
+  var b = h('button', { type: 'button', class: 'chip', 'aria-label': 'Copy ' + label + ' ' + value }, I('copy', 12), h('span', { text: short(value) })), t = b.lastChild;
   b.addEventListener('click', function () {
     (navigator.clipboard ? navigator.clipboard.writeText(value) : Promise.reject()).then(function () {
-      b.textContent = 'Copied'; setTimeout(function () { b.textContent = short(value); }, 1200);
-    }, function () { b.textContent = value; });
+      b.classList.add('ok'); b.replaceChild(I('check', 12), b.firstChild); t.textContent = 'Copied';
+      setTimeout(function () { b.classList.remove('ok'); b.replaceChild(I('copy', 12), b.firstChild); t.textContent = short(value); }, 1200);
+    }, function () { t.textContent = value; });
   });
   return b;
 }
 var LABEL = { unclaimed: 'Unclaimed', claimed: 'Claimed', partial: 'Claimed · more waiting', empty: 'Nothing yet' };
-function pill(status) { return h('span', { class: 'pill p-' + status, text: LABEL[status] }); }
+var PILL = { unclaimed: 'hourglass', claimed: 'circle-check', partial: 'repeat', empty: 'bell-off' };
+function pill(status) { return h('span', { class: 'pill p-' + status }, I(PILL[status], 13), LABEL[status]); }
 function ago(iso) {
   var m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
   return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.round(m / 60) + 'h ago';
 }
 function day(ts) { return ts ? new Date(ts * 1000).toISOString().slice(0, 10) : 'Never'; }
-function tile(k, v, s, hot) { return h('div', { class: 'tile' + (hot ? ' hot' : '') }, h('div', { class: 'k', text: k }), h('div', { class: 'v', text: v }), s ? h('div', { class: 's', text: s }) : null); }
+function tile(k, v, s, hot, icon) { return h('div', { class: 'tile' + (hot ? ' hot' : '') }, h('div', { class: 'k' }, icon ? I(icon, 15) : null, k), h('div', { class: 'v', text: v }), s ? h('div', { class: 's', text: s }) : null); }
 function th(label, key) {
   if (!key) return h('div', { text: label });
   var on = ui.sort === key;
@@ -239,7 +243,7 @@ function drawList() {
   var list, n = 0;
   if (ui.tab === 'coins') {
     list = h('div', { class: 'list coins' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { text: 'Fees go to' }),
-      th('Share', 'share'), h('div', { class: 'r', text: 'Market cap' }), th('On the way', 'pending'), th('Dev unclaimed', 'waiting'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+      th('Share', 'share'), h('div', { class: 'r', text: 'Market cap' }), th('On the way', 'pending'), th('Dev unclaimed', 'waiting'), h('div', { text: 'Status' }), h('div')));
     data.rows.forEach(function (c) {
       var d = c.dev;
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
@@ -249,11 +253,11 @@ function drawList() {
           h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.coinCount + (d.coinCount === 1 ? ' coin pays' : ' coins pay') + ' this vault' }))),
         h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }),
         capCell(c.capUsd), num(c.pendingSol, 'On the way'), num(d.totalSol, 'Dev unclaimed'), pill(d.status),
-        h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
+        h('a', { class: 'btn', href: devHref(d), 'aria-label': 'Open ' + devName(d) }, 'Open', I('arrow-right'))));
     });
   } else {
     list = h('div', { class: 'list devs' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'GitHub account' }),
-      th('Coins', 'coins'), th('Unclaimed', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
+      th('Coins', 'coins'), th('Unclaimed', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div')));
     data.rows.forEach(function (d) {
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
         h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
@@ -261,7 +265,7 @@ function drawList() {
         h('div', { class: 'num coinscell', 'data-k': 'Coins' }, h.apply(null, ['span', { class: 'stack', 'aria-hidden': 'true' }].concat((d.topCoins || []).map(function (m) { return coinPic(m, ''); }))), h('span', { text: S.coinsState === 'loading' && !d.coinCount ? '…' : d.coinCount.toLocaleString('en-US') })),
         num(d.totalSol, 'Unclaimed'), num(d.claimedSol, 'Claimed'),
         h('div', { class: 'num' + (d.lastClaimed ? '' : ' zero'), 'data-k': 'Last claim', text: day(d.lastClaimed) }), pill(d.status),
-        h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
+        h('a', { class: 'btn', href: devHref(d), 'aria-label': 'Open ' + devName(d) }, 'Open', I('arrow-right'))));
     });
   }
   if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match' + (ui.min !== '0' ? ' with ' + ui.min + '+ SOL unclaimed' : '') + '. ',
@@ -285,22 +289,6 @@ function because(d, coin, part) {
   if (S.coinsState === 'loading' && !d.coinCount) n = 'Coins on Pump.fun send fees to this account.';
   return n + (coin && part ? ' ' + (part >= 0.995 ? 'Almost all of it' : Math.round(part * 100) + '%') + ' came from ' + (coin.symbol || short(coin.mint)) + '.' : '') + (d.claimedSol > 0 ? '' : ' Nothing has been claimed yet.');
 }
-function about(d) {
-  var bits = [];
-  if (d.bio) bits.push(h('p', { class: 'bio', text: d.bio }));
-  if (d.repo && d.repo.stars >= 10) bits.push(h('p', { class: 'repo' }, 'Most-starred repo: ', h('a', { href: 'https://github.com/' + d.login + '/' + d.repo.name, target: '_blank', rel: 'noopener noreferrer', text: d.repo.name }), ' · ★ ' + d.repo.stars.toLocaleString('en-US') + (d.repo.about && !d.bio ? ' · ' + d.repo.about : '')));
-  return bits;
-}
-function featCard(f) {
-  var d = f.dev, c = f.coin;
-  return h.apply(null, ['article', { class: 'card fcard' },
-    h('div', { class: 'who' }, avatar(d.avatar, 'gh'), h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: d.name || devName(d) }), h('div', { class: 'b', text: (d.name ? devName(d) + ' · ' : '') + (d.org ? 'Organization' : 'Developer') }))),
-    h('div', { class: 'owed' }, h('b', { text: sol(d.totalSol) + ' SOL' }), h('span', { text: (usd(d.totalSol) ? usd(d.totalSol) + ' ' : '') + 'unclaimed' }))].concat(about(d), [
-    h('p', { class: 'why', text: because(d, c, c && c.part) }),
-    c ? h('div', { class: 'fcoin' }, coinPic(c.mint, c.symbol), h('span', null, h('b', { text: c.symbol || short(c.mint) }), h('small', { text: f.counted ? 'Top coin' : 'Top coin so far' })), h('span', { class: 'mc' }, h('b', { text: cap(c.capUsd) }), h('small', { text: 'market cap' }))) : null,
-    h('a', { class: 'btn big', href: devHref(d), text: 'See the full story' })]));
-}
-
 function explorer() {
   var t = S.totals, frag = document.createDocumentFragment();
   var film = Film.player(h);
@@ -311,19 +299,19 @@ function explorer() {
         h('span', { class: 'tag' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), S.demo ? 'Demo data' : 'Live on Solana'),
         h('h1', null, h('span', { text: 'Your GitHub may have money waiting' })),
         h('p', { text: 'People launch coins on Pump.fun and send the trading fees to developers they like. Most of those developers never find out. Check any GitHub name to see what it\u2019s owed.' }),
-        h('form', { class: 'checker', onsubmit: function (e) { e.preventDefault(); check(who); } }, who, h('button', { type: 'submit', class: 'btn go', text: 'Check' })),
+        h('form', { class: 'checker', onsubmit: function (e) { e.preventDefault(); check(who); } }, who, h('button', { type: 'submit', class: 'btn go' }, I('search', 18), 'Check')),
         h('p', { class: 'fine', id: 'whomsg', role: 'status', text: 'Free. No wallet and no sign-in needed.' })),
       film.stage),
     h('div', { class: 'tiles' },
-      tile('Unclaimed', sol(t.unclaimedSol + t.pendingSol) + ' SOL', usd(t.unclaimedSol + t.pendingSol), true),
-      tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
-      tile('Devs with 1+ SOL unclaimed', t.devsHolding.toLocaleString('en-US'), 'of ' + t.devs.toLocaleString('en-US') + ' · ' + t.devsClaimed.toLocaleString('en-US') + ' devs have claimed'),
-      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), 'paying ' + t.devs.toLocaleString('en-US') + ' GitHub accounts'))));
+      tile('Unclaimed', sol(t.unclaimedSol + t.pendingSol) + ' SOL', usd(t.unclaimedSol + t.pendingSol), true, 'vault'),
+      tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol), false, 'circle-check'),
+      tile('Devs with 1+ SOL unclaimed', t.devsHolding.toLocaleString('en-US'), 'of ' + t.devs.toLocaleString('en-US') + ' · ' + t.devsClaimed.toLocaleString('en-US') + ' devs have claimed', false, 'users'),
+      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), 'paying ' + t.devs.toLocaleString('en-US') + ' GitHub accounts', false, 'coins'))));
 
   frag.appendChild(title('Who is owed the most', 'The GitHub accounts with the biggest unclaimed fees, who they are, and where the money came from.'));
   var cards = h('div', { class: 'feat' });
   frag.appendChild(cards);
-  if (feat) cards.replaceChildren.apply(cards, feat.map(featCard)); else for (var i = 0; i < 6; i++) cards.appendChild(h('div', { class: 'card fcard' }, h('span', { class: 'sk', style: 'height:44px;width:60%' }), h('span', { class: 'sk', style: 'height:60px;margin-top:16px' })));
+  if (feat) cards.replaceChildren.apply(cards, feat.map(featCard)); else for (var i = 0; i < 6; i++) cards.appendChild(h('div', { class: 'card fcard' }, h('span', { class: 'sk', style: 'height:46px;width:60%' }), h('span', { class: 'sk', style: 'height:300px;margin-top:16px' })));
   fetch('api/featured').then(function (r) { if (!r.ok) throw new Error('featured'); return r.json(); }).then(function (j) {
     var first = !feat; feat = j; cards.replaceChildren.apply(cards, feat.map(featCard)); if (first) Motion.enter(cards);
   }).catch(function () { if (!feat) cards.replaceChildren(h('p', { class: 'empty', text: 'Could not load these right now.' })); });
@@ -331,9 +319,9 @@ function explorer() {
   frag.appendChild(title('How it works', 'Five steps, from someone\u2019s coin to your bank account. Tap one to watch it.'));
   frag.appendChild(film.steps);
   frag.appendChild(h('div', { class: 'cols paths' },
-    h('section', { class: 'card' }, h('h2', { text: 'I\u2019m a developer' }), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
+    h('section', { class: 'card' }, h('h2', null, I('code-xml', 20), 'I\u2019m a developer'), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Check my GitHub', onclick: function () { who.focus(); who.scrollIntoView({ block: 'center' }); } }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'How to claim' }))),
-    h('section', { class: 'card' }, h('h2', { text: 'I hold a coin' }), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
+    h('section', { class: 'card' }, h('h2', null, I('coins', 20), 'I hold a coin'), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
       h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Find my coin', onclick: function () { document.querySelector('.seg [data-tab=coins]').click(); var q = document.getElementById('q'); q.focus(); q.scrollIntoView({ block: 'center' }); } })))));
 
   frag.appendChild(title('Every dev and coin', 'The top 10 first. Search, filter, or view more.'));
@@ -371,65 +359,49 @@ function nothing(message) {
 function vaultPage(d, coins, message, pay) {
   var frag = document.createDocumentFragment();
   listBox = null;
-  frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
+  frag.appendChild(h('a', { class: 'back', href: '#/' }, I('arrow-left'), 'Back to tracker'));
   if (!d) { frag.appendChild(nothing(message)); return frag; }
-  var tiles = h('div', { class: 'tiles' },
-    tile('Total unclaimed', sol(d.totalSol) + ' SOL', usd(d.totalSol), true),
-    tile('Ready to claim now', sol(d.unclaimedSol) + ' SOL', 'Already in the dev\u2019s vault'),
-    tile('On the way', sol(d.pendingSol) + ' SOL', 'Earned, but not paid into the vault yet'),
-    tile('Already claimed', sol(d.claimedSol) + ' SOL', 'Last claim: ' + day(d.lastClaimed)));
-  if (d.stableUnclaimed) tiles.appendChild(tile('USDC waiting', d.stableUnclaimed.toFixed(2)));
   var top = coins[0], counted = pay.state === 'done' || pay.state === 'updating', all = d.totalSol + d.claimedSol;
   var link = location.origin + location.pathname + devHref(d);
-  var copy = h('button', { type: 'button', class: 'btn big', text: 'Copy link', onclick: function () {
-    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = link; });
-  } });
+  var copy = h('button', { type: 'button', class: 'btn big', onclick: function () {
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { copy.replaceChildren(I('check'), 'Copied'); setTimeout(function () { copy.replaceChildren(I('copy'), 'Copy link'); }, 1600); }, function () { copy.textContent = link; });
+  } }, I('copy'), 'Copy link');
   var tweet = (d.x ? '@' + d.x + ' ' : (d.login || '') + ' ') + 'there are ' + sol(d.totalSol) + ' SOL' + (usd(d.totalSol) ? ' (' + usd(d.totalSol) + ')' : '') + ' of Pump.fun creator fees waiting for your GitHub account. You can check it on-chain here:';
-  frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
-    h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
-      h('div', null, h('h1', { style: 'margin:0', text: d.name || devName(d) }), h('div', { class: 'b' }, h('a', { href: 'https://github.com/' + (d.login || ''), target: '_blank', rel: 'noopener noreferrer', text: d.name ? devName(d) : 'GitHub profile' }), (d.org ? ' · Organization' : '') + (d.followers ? ' · ' + d.followers.toLocaleString('en-US') + ' followers' : ''))),
-      pill(d.status)),
-    h.apply(null, ['div', { class: 'about' }].concat(about(d), [h('p', { class: 'why', text: because(d, top, counted && top && all ? Math.min(1, top.earnedSol / all) : 0) })])),
-    tiles));
-  frag.appendChild(h('div', { class: 'cols' },
-    h('section', { class: 'card next' }, h('h2', { text: 'This is me' }),
+  var actions = h('div', { class: 'cols acts' },
+    h('section', { class: 'card next' }, h('h2', null, I('user', 20), 'This is me'),
       d.totalSol < 0.001 ? h('p', { text: 'There is nothing to claim right now. New fees will show up here.' }) : h('p', { text: 'You can collect this. Pump checks that you own the GitHub account, then sends the SOL to your wallet.' }),
       h('ol', { class: 'steps' },
         h('li', null, h('span', { text: 'Sign in on Pump.fun.' })),
         h('li', null, h('span', { text: 'Under Manage accounts for rewards, connect ' + devName(d) + '.' })),
         h('li', null, h('span', { text: 'Claim, then move the SOL to an exchange to cash out.' }))),
       d.org ? h('p', { class: 'note', text: 'This is a GitHub organization. Pump asks for a public member to claim it, and has warned that organization vaults may not be claimable.' }) : null,
-      h('div', { class: 'btns' }, ME.enabled ? h('a', { class: 'btn go', href: ME.user ? '#/me' : 'auth/github', text: ME.user ? 'Go to my fees' : 'Sign in and claim' }) : h('a', { class: 'btn go', href: 'https://pump.fun', target: '_blank', rel: 'noopener noreferrer', text: 'Open Pump.fun ↗' }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'Full guide' })),
+      h('div', { class: 'btns' }, ME.enabled ? h('a', { class: 'btn go', href: ME.user ? '#/me' : 'auth/github', text: ME.user ? 'Go to my fees' : 'Sign in and claim' }) : h('a', { class: 'btn go', href: 'https://pump.fun', target: '_blank', rel: 'noopener noreferrer', }, 'Open Pump.fun', I('external-link')), h('a', { class: 'btn big', href: '#/docs/claim' }, I('book-open'), 'Full guide')),
       h('p', { class: 'note', text: 'Gitpay never asks for a seed phrase, a password or a payment.' })),
-    h('section', { class: 'card next' }, h('h2', { text: 'I know this dev' }),
+    h('section', { class: 'card next' }, h('h2', null, I('share-2', 20), 'I know this dev'),
       h('p', { text: d.claimedSol > 0 ? 'They have claimed before, so they know about these fees. You can still share the page.' : 'They may not know about this. Send them this page. It links to the vault on the blockchain, so they can check it before trusting anyone.' }),
-      h('div', { class: 'btns' }, h('a', { class: 'btn big', href: 'https://x.com/intent/post?text=' + encodeURIComponent(tweet) + '&url=' + encodeURIComponent(link), target: '_blank', rel: 'noopener noreferrer', text: 'Post on X ↗' }), copy,
-        h('a', { class: 'btn big', href: 'https://solscan.io/account/' + d.vault, target: '_blank', rel: 'noopener noreferrer', text: 'See the vault ↗' })),
-      h('p', { class: 'mono', style: 'margin:14px 0 0', text: d.vault }))));
+      h('div', { class: 'btns' }, h('a', { class: 'btn big', href: 'https://x.com/intent/post?text=' + encodeURIComponent(tweet) + '&url=' + encodeURIComponent(link), target: '_blank', rel: 'noopener noreferrer', text: 'Post on X' }), copy,
+        h('a', { class: 'btn big', href: 'https://solscan.io/account/' + d.vault, target: '_blank', rel: 'noopener noreferrer', }, I('vault'), 'See the vault')),
+      h('p', { class: 'mono', style: 'margin:14px 0 0', text: d.vault })));
+  frag.appendChild(h('div', { class: 'devgrid' }, idCard(d), h('div', { class: 'devmain' }, moneyCard(d, top, counted && top && all ? Math.min(1, top.earnedSol / all) : 0), actions)));
 
-  var done = pay.state === 'done' || pay.state === 'updating';
-  var intro = done
-    ? 'Where the money came from: what each coin has earned this dev, claimed or not, highest first.' + (pay.capped ? ' Only the most recent payouts are counted.' : '')
-    : pay.state === 'failed' ? 'Reading this vault\u2019s payouts stopped part way, so the amounts below are too low. It will retry shortly.'
-    : pay.found ? 'Adding up what each coin has paid: ' + pay.read.toLocaleString('en-US') + ' of ' + pay.found.toLocaleString('en-US') + ' payouts read. Amounts below rise until it finishes.'
-    : 'Adding up what each coin has paid this dev. This starts in a moment.';
-  frag.appendChild(title('Where the money came from', done ? 'What each coin has earned this dev, claimed or not. Highest first.' + (pay.capped ? ' Only the most recent payouts are counted.' : '') : 'What each coin has earned this dev.'));
-  if (!done) frag.appendChild(h('p', { class: 'banner', style: 'margin:0', text: intro }));
+  var done = counted, sup = support(d, coins, pay, done);
+  frag.appendChild(sup.node);
+  var from = sup.shown;
   var list = h('div', { class: 'list mine', style: 'margin-top:12px' },
-    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'Market cap' }), h('div', { class: 'r', text: done ? 'Earned for dev ↓' : 'Counted so far ↓' }), h('div', { class: 'r', text: 'Trade' })));
+    h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { class: 'r', text: 'Share' }), h('div', { class: 'r', text: 'Market cap' }), h('div', { class: 'r', text: done ? 'Earned for dev ↓' : 'Counted so far ↓' }), h('div')));
   function coinLine(c, i) {
     return (h('div', { class: 'row' }, h('div', { class: 'rank', text: String(i + 1) }),
       h('div', { class: 'who' }, coinPic(c.mint, c.symbol),
         h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.past ? ' · no longer pays this dev' : c.locked === null ? '' : c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
       h('div', { class: 'num', 'data-k': 'Share', text: c.shareBps === null ? '—' : (c.shareBps / 100) + '%' }), capCell(c.capUsd), num(c.earnedSol, done ? 'Earned for dev' : 'Counted so far'),
-      h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
+      h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', }, 'Pump.fun', I('external-link', 13))));
   }
   if (openKey !== d.id) { openKey = d.id; openCoins = 10; } // refreshes keep what you had open
-  coins.slice(0, openCoins).forEach(function (c, i) { list.appendChild(coinLine(c, i)); });
+  coins.slice(from, openCoins).forEach(function (c, i) { list.appendChild(coinLine(c, from + i)); });
   if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));
   if (done && pay.otherSol >= 0.01) list.appendChild(h('div', { class: 'empty', text: 'Plus ' + sol(pay.otherSol) + ' SOL sent to the vault directly, not from coin fees.' }));
   if (done && pay.untracedSol >= 0.01 && pay.untracedSol > (d.unclaimedSol + d.claimedSol) * 0.001) list.appendChild(h('div', { class: 'empty', text: 'Another ' + sol(pay.untracedSol) + ' SOL reached the vault but could not be matched to a coin yet.' }));
-  frag.appendChild(list);
+  if (list.children.length > 1) frag.appendChild(list);
   if (coins.length > openCoins) {
     var more = h('button', { type: 'button', class: 'btn big', text: 'View more' }), count = h('span', { class: 'upd' });
     var said = function () { count.textContent = 'Showing ' + Math.min(openCoins, coins.length) + ' of ' + Math.max(d.coinCount, coins.length).toLocaleString('en-US'); more.hidden = openCoins >= coins.length; };
@@ -460,7 +432,7 @@ function step(n, title, state, body) {
 function mePage() {
   var frag = document.createDocumentFragment();
   listBox = null;
-  frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
+  frag.appendChild(h('a', { class: 'back', href: '#/' }, I('arrow-left'), 'Back to tracker'));
   if (!ME.user) {
     frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' }, h('h1', null, h('span', { text: 'Find your fees' })),
       h('p', { text: 'Sign in and we match your GitHub account to its Pump.fun vault. We ask for no permissions: we see your username and public organizations, nothing else, and we don\u2019t keep GitHub\u2019s access token.' }),

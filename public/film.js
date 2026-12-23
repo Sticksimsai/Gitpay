@@ -200,7 +200,7 @@ var Film = (function () {
     var btn = h('button', { type: 'button', class: 'filmbtn', onclick: function () { wanted = !playing; set(wanted); } });
     var steps = STEPS.map(function (s, i) {
       return h('li', null, h('button', { type: 'button', class: 'chap', onclick: function () { t = s[0] + (i ? 0.6 : 0.5); if (calm) t = s[0] + 4.2; frame(); cv.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); if (!calm) { wanted = true; set(true); } } },
-        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i')), h('b', { text: (i + 1) + '. ' + s[1] }), h('span', { text: s[2] })));
+        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'chic' }, I(['rocket', 'repeat', 'vault', 'search', 'landmark'][i], 20)), h('b', { text: (i + 1) + '. ' + s[1] }), h('span', { text: s[2] })));
     });
     function size() { var r = Math.min(2, window.devicePixelRatio || 1), w = Math.round((cv.clientWidth || 640) * r); if (cv.width !== w) { cv.width = w; cv.height = Math.round(w * 9 / 16); } }
     function frame() {

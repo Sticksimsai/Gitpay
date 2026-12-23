@@ -56,3 +56,10 @@ Logo files are in `public/brand/`: the mark in green, black and white (SVG), the
 - `public/film.js` draws the explainer. `Film.draw(ctx, seconds, width, height, captions)` depends only on the time, so it plays on the page and can also be rendered to a video file.
 - `/api/featured` returns the six accounts with the most unclaimed fees, with their public GitHub bio, most-starred repo and top coin.
 - `src/market.js` reads market caps from Pump's bonding curve, or the PumpSwap pool after graduation. They are cached for five minutes.
+
+## Dev pages and community support
+
+- `public/dev.js` builds the front-page dev card, the profile card and the community section.
+- `/api/community?mints=` returns each coin creator's own description and links. `src/community.js` reads them from the coin's metadata file. That address is untrusted, so the server only fetches from a short list of hosts, caps the size, and keeps only `https` links.
+- Payout counts, dates and monthly totals come from the vault history in `src/history.js`.
+- Icons are from Lucide (ISC licence), in `public/icons.js`.
