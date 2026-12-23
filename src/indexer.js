@@ -50,7 +50,7 @@ async function loadGithubVaults(conn, gap) {
     if (!rentByLen.has(len)) rentByLen.set(len, await rpc(() => conn.getMinimumBalanceForRentExemption(len), gap));
     vaults.push({
       id: d.userId,
-      vault: pubkey.toBase58(),
+      vault: L.address(pubkey),
       unclaimedLamports: Math.max(0, account.lamports - rentByLen.get(len)),
       claimedLamports: Number(d.totalClaimed),
       stableClaimed: Number(d.totalStableClaimed) / 1e6,
@@ -103,7 +103,7 @@ async function loadSharingConfigs(conn, vaults, gap) {
       if (!cfg) continue;
       for (const sh of cfg.shareholders) {
         const devId = idByVault.get(sh.address);
-        if (devId) found.push({ mint: cfg.mint, devId, shareBps: sh.shareBps, locked: cfg.adminRevoked, sc: pubkey.toBase58(), pendingSol: null });
+        if (devId) found.push({ mint: cfg.mint, devId, shareBps: sh.shareBps, locked: cfg.adminRevoked, sc: L.address(pubkey), pendingSol: null });
       }
     }
     if (byte % 32 === 31) console.log(`[indexer] coin scan ${byte + 1}/256, ${found.length} coin links`);

@@ -43,6 +43,12 @@ function ataAddress(owner, mint) {
     ATA_PROGRAM)[0];
 }
 
+// toBase58() builds its result one character at a time, and V8 keeps every step
+// alive: about 1 KB per address. Copying gives a plain 44-byte string.
+function address(key) {
+  return Buffer.from(key.toBase58(), 'latin1').toString('latin1');
+}
+
 function readTail(data, off) {
   if (data.length < off + 25) return null;
   return {
@@ -91,15 +97,15 @@ function decodeSharingConfig(data) {
     const off = 80 + i * 34;
     if (data.length < off + 34) return null;
     shareholders.push({
-      address: new PublicKey(data.subarray(off, off + 32)).toBase58(),
+      address: address(new PublicKey(data.subarray(off, off + 32))),
       shareBps: data.readUInt16LE(off + 32),
     });
   }
   return {
     version: data[9],
     active: data[10] === 1,
-    mint: new PublicKey(data.subarray(11, 43)).toBase58(),
-    admin: new PublicKey(data.subarray(43, 75)).toBase58(),
+    mint: address(new PublicKey(data.subarray(11, 43))),
+    admin: address(new PublicKey(data.subarray(43, 75))),
     adminRevoked: data[75] === 1,
     shareholders,
   };
@@ -151,6 +157,6 @@ const SHARING_CONFIG_SLICE = 80 + 34 * 10;
 
 module.exports = {
   PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
-  socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
+  address, socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
   decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata,
 };
