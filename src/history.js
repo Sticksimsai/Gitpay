@@ -62,7 +62,7 @@ class PayoutHistory {
         if (j.error) throw new Error(`RPC ${j.error.code}`);
         return j.result;
       } catch (err) {
-        if (attempt >= 6) throw err;
+        if (attempt >= 6 || /RPC -320(15|09|07)/.test(err.message)) throw err;
         await sleep(Math.min(15000, 700 * 2 ** attempt));
       }
     }
@@ -71,7 +71,14 @@ class PayoutHistory {
   /** The public RPC sometimes answers "no such transaction" for one it has just listed, so ask again. */
   async getTx(sig) {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const tx = await this.call('getTransaction', [sig, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]);
+      let tx = null;
+      try {
+        tx = await this.call('getTransaction', [sig, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }]);
+      } catch (err) {
+        // One transaction the RPC cannot serve must not hold up the whole vault. Rate limits still stop and resume.
+        if (/RPC -320(15|09|07)/.test(err.message)) { console.warn(`[history] ${sig.slice(0, 12)} not served: ${err.message}`); return null; }
+        throw err;
+      }
       if (tx) return tx;
       await sleep(500 * (attempt + 1));
     }
