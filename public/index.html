@@ -123,6 +123,7 @@ button,input,select{font:inherit;color:inherit}
 }
 </style>
 <link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="steps.css">
 
 </head>
 <body>
@@ -140,6 +141,7 @@ button,input,select{font:inherit;color:inherit}
 <script src="film.js"></script>
 <script src="docs.js"></script>
 <script src="dev.js"></script>
+<script src="steps.js"></script>
 <script>
 'use strict';
 var S = null, ui = { tab: 'devs', filter: 'all', sort: 'waiting', q: '', min: '1' };
@@ -316,13 +318,14 @@ function explorer() {
     var first = !feat; feat = j; cards.replaceChildren.apply(cards, feat.map(featCard)); if (first) Motion.enter(cards);
   }).catch(function () { if (!feat) cards.replaceChildren(h('p', { class: 'empty', text: 'Could not load these right now.' })); });
 
-  frag.appendChild(title('How it works', 'Five steps, from someone\u2019s coin to your bank account. Tap one to watch it.'));
-  frag.appendChild(film.steps);
+  var how = Steps.row();
+  frag.appendChild(h('div', { class: 'titlerow' }, title('How it works', 'Five steps, from someone\u2019s coin to your bank account. Tap one to play it.'), how.button));
+  frag.appendChild(how.list);
   frag.appendChild(h('div', { class: 'cols paths' },
-    h('section', { class: 'card' }, h('h2', null, I('code-xml', 20), 'I\u2019m a developer'), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Check my GitHub', onclick: function () { who.focus(); who.scrollIntoView({ block: 'center' }); } }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'How to claim' }))),
-    h('section', { class: 'card' }, h('h2', null, I('coins', 20), 'I hold a coin'), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Find my coin', onclick: function () { document.querySelector('.seg [data-tab=coins]').click(); var q = document.getElementById('q'); q.focus(); q.scrollIntoView({ block: 'center' }); } })))));
+    h('section', { class: 'card tilt pathcard' }, h('div', null, h('h2', null, I('code-xml', 20), 'I\u2019m a developer'), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Check my GitHub', onclick: function () { who.focus(); who.scrollIntoView({ block: 'center' }); } }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'How to claim' }))), Steps.art('dev')),
+    h('section', { class: 'card tilt pathcard' }, h('div', null, h('h2', null, I('coins', 20), 'I hold a coin'), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Find my coin', onclick: function () { document.querySelector('.seg [data-tab=coins]').click(); var q = document.getElementById('q'); q.focus(); q.scrollIntoView({ block: 'center' }); } }))), Steps.art('coin'))));
 
   frag.appendChild(title('Every dev and coin', 'The top 10 first. Search, filter, or view more.'));
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,

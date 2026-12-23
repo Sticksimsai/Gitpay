@@ -192,25 +192,15 @@ var Film = (function () {
     text(c, lines[n], W / 2, 652 + (1 - out((t - s) / 0.4)) * 14, 36, INK, 600, 'center'); c.globalAlpha = 1;
   }
 
-  /** Player with chapters. Starts when it scrolls into view, unless the visitor prefers less motion. */
+  /** Player. Starts when it scrolls into view, unless the visitor prefers less motion. */
   function player(h) {
     var cv = h('canvas', { class: 'film', role: 'img', 'aria-label': 'Animated explainer: a coin launches, its trading fees collect in a vault for a GitHub dev, the dev checks Gitpay, claims on Pump.fun and gets paid.' });
     var ctx = cv.getContext('2d'), calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var t = calm ? 15.2 : 0, playing = false, wanted = !calm, seen = false, last = 0, step = -1;
+    var t = calm ? 15.2 : 0, playing = false, wanted = !calm, seen = false, last = 0;
     var btn = h('button', { type: 'button', class: 'filmbtn', onclick: function () { wanted = !playing; set(wanted); } });
-    var steps = STEPS.map(function (s, i) {
-      return h('li', null, h('button', { type: 'button', class: 'chap', onclick: function () { t = s[0] + (i ? 0.6 : 0.5); if (calm) t = s[0] + 4.2; frame(); cv.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); if (!calm) { wanted = true; set(true); } } },
-        h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i')), h('span', { class: 'chic' }, I(['rocket', 'repeat', 'vault', 'search', 'landmark'][i], 20)), h('b', { text: (i + 1) + '. ' + s[1] }), h('span', { text: s[2] })));
-    });
     function size() { var r = Math.min(2, window.devicePixelRatio || 1), w = Math.round((cv.clientWidth || 640) * r); if (cv.width !== w) { cv.width = w; cv.height = Math.round(w * 9 / 16); } }
     function frame() {
       size(); draw(ctx, t, cv.width, cv.height, false);
-      var n = stepAt(t);
-      steps.forEach(function (li, i) {
-        var end = i < 4 ? STEPS[i + 1][0] : LEN; li.querySelector('i').style.transform = 'scaleX(' + (i < n ? 1 : i > n ? 0 : clamp((t - STEPS[i][0]) / (end - STEPS[i][0]))) + ')';
-        if (n !== step) { var b = li.firstChild; if (i === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }
-      });
-      step = n;
     }
     function set(on) { on = on && seen; if (on === playing) { label(); return; } playing = on; label(); if (on) { last = 0; requestAnimationFrame(tick); } }
     function label() { btn.textContent = playing ? '❚❚' : '▶'; btn.setAttribute('aria-label', playing ? 'Pause the explainer' : 'Play the explainer'); }
@@ -224,7 +214,7 @@ var Film = (function () {
     if (window.IntersectionObserver) new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; set(wanted); }, { threshold: 0.35 }).observe(cv); else seen = true;
     window.addEventListener('resize', function () { if (cv.isConnected) frame(); });
     setTimeout(frame, 0); if (document.fonts && document.fonts.ready) document.fonts.ready.then(frame);
-    return { stage: h('div', { class: 'filmbox' }, cv, btn), steps: h.apply(null, ['ol', { class: 'chaps' }].concat(steps)) };
+    return { stage: h('div', { class: 'filmbox' }, cv, btn) };
   }
   return { draw: draw, player: player, LEN: LEN };
 })();

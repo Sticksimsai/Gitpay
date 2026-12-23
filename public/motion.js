@@ -59,7 +59,7 @@ var Motion = (function () {
     setTimeout(function () { node.textContent = end; }, 1500); // a hidden tab pauses frames
   }
 
-  function enter(root) { stagger(Array.prototype.slice.call(root.querySelectorAll('.tile, .card, .title, .chaps > li'))); }
+  function enter(root) { stagger(Array.prototype.slice.call(root.querySelectorAll('.tile, .card, .title, .steprow > li'))); }
   function rows(root, from) { stagger(Array.prototype.slice.call(root.querySelectorAll('.row')).slice(from || 0, (from || 0) + 12)); }
   function claimed(box) { box.classList.add('just'); setTimeout(function () { box.classList.remove('just'); }, 1600); }
 

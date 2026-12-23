@@ -141,22 +141,14 @@
 .says.wait{color:var(--dim)}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}.site{max-width:100%;overflow:hidden}
 .warn{display:flex;gap:10px;max-width:none}.warn .ic{color:var(--green);margin-top:1px}
-.chic{color:var(--green);margin-top:14px}.chap .chic+b{margin-top:8px}
 @media (max-width:980px){.devgrid,.supgrid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:480px){.key3{grid-template-columns:1fr}.money{padding:20px}.supgrid .tile{padding:12px}.supgrid .tile .v{font-size:19px}}
-.chaps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-.chap{display:flex;flex-direction:column;justify-content:flex-start;width:100%;height:100%;text-align:left;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;cursor:pointer;color:var(--muted);font-size:14px;line-height:1.5}
-.chap b{display:block;color:var(--text);font-size:16px;margin:12px 0 4px}
-.chap:hover,.chap[aria-current]{border-color:#1f7a49}
-.chap[aria-current]{background:#0b1812}
-.bar{display:block;flex:none;width:100%;height:3px;border-radius:2px;background:#1a2a21;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--green);transform:scaleX(0);transform-origin:left}
 .paths p,.next>p:not(.note):not(.mono){margin:0;color:#c3d0c8}
 .next .steps{margin-top:16px}
 .coinscell{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .stack{display:flex}.stack .av{width:26px;height:26px;margin-left:-9px;font-size:0;border:2px solid var(--panel)}
 .morebar{display:flex;align-items:center;gap:14px;margin-top:12px}
-@media (max-width:980px){.split{grid-template-columns:minmax(0,1fr);gap:24px}.chaps{grid-template-columns:minmax(0,1fr)}.coinscell{justify-content:flex-start;flex-wrap:wrap}.stack .av:first-child{margin-left:0}}
+@media (max-width:980px){.split{grid-template-columns:minmax(0,1fr);gap:24px}.coinscell{justify-content:flex-start;flex-wrap:wrap}.stack .av:first-child{margin-left:0}}
 
 /* docs */
 .docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;margin-top:28px;align-items:start}
@@ -223,8 +215,7 @@
   .play .mt i,.play .split3{animation:gp-across .9s var(--d) cubic-bezier(.2,.8,.2,1) backwards}
   .play .split3{transform-origin:left}
   .play.idcard>.av{animation:gp-pop .5s .35s ease-out backwards}
-  .play .tile .ic,.play.tile .ic,.play .chic{animation:gp-pop .45s calc(var(--i,0)*55ms + .2s) ease-out backwards}
-  .says.wait{animation:none}
+  .play .tile .ic,.play.tile .ic,.play   .says.wait{animation:none}
   .just .s-done .stepn{animation:gp-pop .45s ease-out,gp-ring .9s .2s ease-out}
   .just .hero h1{animation:gp-rise .5s ease-out}
 }
