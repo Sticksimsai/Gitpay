@@ -254,3 +254,9 @@ test('works out market caps on the curve and after graduation', async () => {
   assert.ok(Math.abs(m.get(b.toBase58()) - 20000) < 1e-6);
   assert.equal(m.get(c), null);
 });
+
+test('saved profiles are well formed', () => {
+  for (const [id, p] of Object.entries(require('../src/known-profiles.json'))) {
+    assert.match(id, /^\d+$/); assert.match(p.login, /^[A-Za-z0-9-]{1,39}$/); assert.ok(['User', 'Organization'].includes(p.type));
+  }
+});

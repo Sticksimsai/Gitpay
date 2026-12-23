@@ -113,14 +113,16 @@ async function loadSharingConfigs(conn, vaults, gap) {
 
 /** Fees collected for a coin but not yet distributed, times the dev's share. Fills pendingSol in place. */
 async function loadPending(conn, coins, gap) {
+  const fresh = []; // applied together at the end, so coins and dev totals always agree
   const rent0 = await rpc(() => conn.getMinimumBalanceForRentExemption(0), gap);
   for (const group of chunk(coins, 100)) {
     const infos = await rpc(() => conn.getMultipleAccountsInfo(group.map((c) => L.creatorVaultAddress(c.sc))), gap);
     infos.forEach((info, i) => {
-      group[i].pendingSol = info ? (Math.max(0, info.lamports - rent0) / LAMPORTS) * (group[i].shareBps / 10000) : 0;
+      fresh.push([group[i], info ? (Math.max(0, info.lamports - rent0) / LAMPORTS) * (group[i].shareBps / 10000) : 0]);
     });
     await sleep(5); // let requests through between address derivations
   }
+  for (const [coin, sol] of fresh) coin.pendingSol = sol;
 }
 
 // A personal token, or "id:secret" of the sign-in app, which lifts the lookup limit the same way.
@@ -129,6 +131,7 @@ function authHeader(token) {
 }
 
 /** GitHub numeric id -> login. Cached on disk; capped per run to stay inside GitHub's rate limit. */
+const KNOWN = require('./known-profiles.json');
 async function resolveLogins(ids, token) {
   const cache = loadCache();
   const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
@@ -155,7 +158,8 @@ async function resolveLogins(ids, token) {
     }
   }
   saveCache(cache);
-  return cache;
+  // Until GitHub answers, the biggest accounts keep the profile we last saw.
+  return { ...KNOWN, ...cache };
 }
 
 const metaCache = new Map(); // mint -> { symbol, name, image }; names do not change

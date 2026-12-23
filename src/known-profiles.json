@@ -1,0 +1,23 @@
+{
+  "10569375": { "login": "PaulConyngham", "name": "Paul Steven Conyngham", "type": "User", "followers": 47, "repo": { "name": "AutologousCancerVaccineWithQuantumParticles", "about": null, "stars": 10 } },
+  "259196925": { "login": "Conway-Research", "name": "Conway Research", "type": "Organization", "x": "ConwayResearch", "followers": 381, "bio": "Conway is a frontier AI lab building efficient models, inference engines, and personal AI products for the devices you already own. We are behind underdog.ai", "repo": { "name": "automaton", "about": null, "stars": 8161 } },
+  "57343400": { "login": "Cortical-Labs", "name": "Cortical Labs", "type": "Organization", "x": "corticallabs", "followers": 726, "bio": "The OG pong playing brain cells company.", "repo": { "name": "cl-api-doc", "about": null, "stars": 385 } },
+  "127238744": { "login": "teknium1", "name": "Teknium", "type": "User", "x": "Teknium", "followers": 7575, "bio": "Maximize Human Potential", "repo": { "name": "hermes-and-jev-play-minecraft", "about": null, "stars": 12 } },
+  "149724249": { "login": "eonsystemspbc", "name": "Eon Systems PBC", "type": "Organization", "followers": 86, "repo": { "name": "fly-brain", "about": "Emulation of the Drosophila Fly brain, in multiple frameworks", "stars": 1066 } },
+  "137015208": { "login": "untrivial", "name": "Alex Chen", "type": "User", "followers": 10 },
+  "229018391": { "login": "pewdiepie-archdaemon", "name": "PewDiePie", "type": "User" },
+  "6955348": { "login": "elvisun", "name": "Elvis Sun", "type": "User" },
+  "5938789": { "login": "Woody4618", "name": "Jonas Hahn", "type": "User" },
+  "134672292": { "login": "nathanliow", "name": "Nathan Liow", "type": "User" },
+  "76467478": { "login": "morluto", "name": "morluto", "type": "User" },
+  "16263585": { "login": "jediahkatz", "name": "Jediah Katz", "type": "User" },
+  "134168893": { "login": "NousResearch", "name": "Nous Research", "type": "Organization" },
+  "6212609": { "login": "ummjackson", "name": "Jackson Palmer", "type": "User" },
+  "133052465": { "login": "elder-plinius", "name": "pliny", "type": "User" },
+  "216476714": { "login": "openmule", "name": "MuleRun", "type": "Organization" },
+  "1179715": { "login": "bencera", "name": null, "type": "User" },
+  "255066954": { "login": "nanocoai", "name": "NanoCo", "type": "Organization" },
+  "996596": { "login": "koala73", "name": "Elie Habib", "type": "User" },
+  "7587245": { "login": "kitlangton", "name": "Kit Langton", "type": "User" },
+  "264498616": { "login": "paperclipai", "name": "Paperclip", "type": "Organization" }
+}

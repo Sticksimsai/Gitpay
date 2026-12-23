@@ -387,7 +387,7 @@ function vaultPage(d, coins, message, pay) {
   var tweet = (d.x ? '@' + d.x + ' ' : (d.login || '') + ' ') + 'there are ' + sol(d.totalSol) + ' SOL' + (usd(d.totalSol) ? ' (' + usd(d.totalSol) + ')' : '') + ' of Pump.fun creator fees waiting for your GitHub account. You can check it on-chain here:';
   frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
     h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
-      h('div', null, h('h1', { style: 'margin:0', text: d.name || devName(d) }), h('div', { class: 'b' }, h('a', { href: 'https://github.com/' + (d.login || ''), target: '_blank', rel: 'noopener noreferrer', text: devName(d) }), (d.org ? ' · Organization' : '') + (d.followers ? ' · ' + d.followers.toLocaleString('en-US') + ' followers' : ''))),
+      h('div', null, h('h1', { style: 'margin:0', text: d.name || devName(d) }), h('div', { class: 'b' }, h('a', { href: 'https://github.com/' + (d.login || ''), target: '_blank', rel: 'noopener noreferrer', text: d.name ? devName(d) : 'GitHub profile' }), (d.org ? ' · Organization' : '') + (d.followers ? ' · ' + d.followers.toLocaleString('en-US') + ' followers' : ''))),
       pill(d.status)),
     h.apply(null, ['div', { class: 'about' }].concat(about(d), [h('p', { class: 'why', text: because(d, top, counted && top && all ? Math.min(1, top.earnedSol / all) : 0) })])),
     tiles));
