@@ -20,18 +20,34 @@ async function fetchJson(url, opts = {}, timeoutMs = 15000) {
   return res.json();
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** One RPC call at a time, spaced out, backing off when the endpoint throttles. */
+async function rpc(fn, gapMs) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const out = await fn();
+      if (gapMs) await sleep(gapMs);
+      return out;
+    } catch (err) {
+      if (attempt >= 5) throw err;
+      await sleep(Math.min(20000, 1000 * 2 ** attempt));
+    }
+  }
+}
+
 /** Every SocialFeePda on the fee program, verified and narrowed to GitHub. */
-async function loadGithubVaults(conn) {
-  const accounts = await conn.getProgramAccounts(L.PFEE_PROGRAM, {
+async function loadGithubVaults(conn, gap) {
+  const accounts = await rpc(() => conn.getProgramAccounts(L.PFEE_PROGRAM, {
     filters: [{ memcmp: { offset: 0, bytes: bs58.encode(L.DISC.socialFeePda) } }],
-  });
+  }), gap);
   const rentByLen = new Map();
   const vaults = [];
   for (const { pubkey, account } of accounts) {
     const d = L.decodeSocialFeePda(pubkey, account.data);
     if (!d || d.platform !== L.PLATFORM_GITHUB) continue;
     const len = account.data.length;
-    if (!rentByLen.has(len)) rentByLen.set(len, await conn.getMinimumBalanceForRentExemption(len));
+    if (!rentByLen.has(len)) rentByLen.set(len, await rpc(() => conn.getMinimumBalanceForRentExemption(len), gap));
     vaults.push({
       id: d.userId,
       vault: pubkey.toBase58(),
@@ -45,11 +61,11 @@ async function loadGithubVaults(conn) {
 }
 
 /** USDC waiting in each vault's token account (coins paired with USDC pay out in it). */
-async function loadStableBalances(conn, vaults) {
+async function loadStableBalances(conn, vaults, gap) {
   const out = new Map();
   for (const group of chunk(vaults, 100)) {
     const atas = group.map((v) => L.ataAddress(v.vault, L.USDC_MINT));
-    const infos = await conn.getMultipleAccountsInfo(atas);
+    const infos = await rpc(() => conn.getMultipleAccountsInfo(atas), gap);
     infos.forEach((info, i) => {
       if (info && info.data.length >= 72) out.set(group[i].vault, Number(info.data.readBigUInt64LE(64)) / 1e6);
     });
@@ -59,46 +75,46 @@ async function loadStableBalances(conn, vaults) {
 
 /**
  * Coins whose fee-sharing config lists one of the vaults as a shareholder.
- * "full" reads every config once (needs a paid RPC); "perVault" asks only for
- * configs naming each vault, which is slower per dev but works on small plans.
+ * Read in 256 slices by the first byte of the mint, so no single response has
+ * to hold every config on the program. Only configs that pay a GitHub vault are kept.
  */
-async function loadSharingConfigs(conn, vaultSet, mode) {
-  const disc = { memcmp: { offset: 0, bytes: bs58.encode(L.DISC.sharingConfig) } };
-  const dataSlice = { offset: 0, length: L.SHARING_CONFIG_SLICE };
-  const found = new Map();
-  const take = (accounts) => {
+async function loadSharingConfigs(conn, vaultSet, gap) {
+  const found = [];
+  let failed = 0;
+  for (let byte = 0; byte < 256; byte++) {
+    let accounts;
+    try {
+      accounts = await rpc(() => conn.getProgramAccounts(L.PFEE_PROGRAM, {
+        filters: [
+          { memcmp: { offset: 0, bytes: bs58.encode(L.DISC.sharingConfig) } },
+          { memcmp: { offset: 11, bytes: bs58.encode(Buffer.from([byte])) } },
+        ],
+        dataSlice: { offset: 0, length: L.SHARING_CONFIG_SLICE },
+      }), gap);
+    } catch (err) {
+      failed++;
+      if (failed >= 4 && found.length === 0) throw err;
+      continue;
+    }
     for (const { pubkey, account } of accounts) {
       const cfg = L.decodeSharingConfig(account.data);
       if (!cfg) continue;
       const routed = cfg.shareholders.filter((s) => vaultSet.has(s.address));
-      if (routed.length) found.set(pubkey.toBase58(), { ...cfg, sharingConfig: pubkey.toBase58(), routed });
+      if (routed.length) {
+        found.push({ mint: cfg.mint, active: cfg.active, adminRevoked: cfg.adminRevoked, sharingConfig: pubkey.toBase58(), routed });
+      }
     }
-  };
-  if (mode !== 'perVault') {
-    try {
-      take(await conn.getProgramAccounts(L.PFEE_PROGRAM, { filters: [disc], dataSlice }));
-      return { configs: [...found.values()], mode: 'full' };
-    } catch (err) {
-      if (mode === 'full') throw err;
-      console.warn('[indexer] full config scan refused, falling back to per-vault queries:', err.message);
-    }
+    if (byte % 32 === 31) console.log(`[indexer] coin scan ${byte + 1}/256, ${found.length} coins`);
   }
-  for (const vault of vaultSet) {
-    for (let slot = 0; slot < 10; slot++) {
-      take(await conn.getProgramAccounts(L.PFEE_PROGRAM, {
-        filters: [disc, { memcmp: { offset: 80 + slot * 34, bytes: vault } }], dataSlice,
-      }));
-    }
-  }
-  return { configs: [...found.values()], mode: 'perVault' };
+  return { configs: found, failed };
 }
 
 /** Fees collected for a coin but not yet distributed to its shareholders. */
-async function loadPending(conn, configs) {
-  const rent0 = await conn.getMinimumBalanceForRentExemption(0);
+async function loadPending(conn, configs, gap) {
+  const rent0 = await rpc(() => conn.getMinimumBalanceForRentExemption(0), gap);
   const out = new Map();
   for (const group of chunk(configs, 100)) {
-    const infos = await conn.getMultipleAccountsInfo(group.map((c) => L.creatorVaultAddress(c.sharingConfig)));
+    const infos = await rpc(() => conn.getMultipleAccountsInfo(group.map((c) => L.creatorVaultAddress(c.sharingConfig))), gap);
     infos.forEach((info, i) => out.set(group[i].sharingConfig, info ? Math.max(0, info.lamports - rent0) : 0));
   }
   return out;
@@ -125,26 +141,46 @@ async function resolveLogins(ids, token) {
   return cache;
 }
 
-/** Token name, ticker and image through the DAS API, where the RPC offers it. */
-async function loadTokenMeta(rpcUrl, mints) {
-  const out = new Map();
-  for (const group of chunk(mints, 500)) {
+const metaCache = new Map(); // mint -> { symbol, name, image }; names do not change
+
+/** Name, ticker and image through the DAS API, or name and ticker from the chain without it. */
+async function loadTokenMeta(conn, rpcUrl, mints, gap) {
+  const missing = mints.filter((m) => !metaCache.has(m));
+  let das = true;
+  for (const group of chunk(missing, 100)) {
+    if (das) {
+      try {
+        const body = { jsonrpc: '2.0', id: 1, method: 'getAssetBatch', params: { ids: group } };
+        const res = await fetchJson(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, 30000);
+        if (!Array.isArray(res.result)) throw new Error('no DAS');
+        for (const a of res.result) {
+          if (!a || !a.id) continue;
+          const m = (a.content && a.content.metadata) || {};
+          const image = a.content && a.content.links && a.content.links.image;
+          metaCache.set(a.id, {
+            symbol: L.cleanText(m.symbol, 16), name: L.cleanText(m.name, 48),
+            image: typeof image === 'string' && /^https:\/\//.test(image) ? image : null,
+          });
+        }
+        continue;
+      } catch { das = false; }
+    }
     try {
-      const body = { jsonrpc: '2.0', id: 1, method: 'getAssetBatch', params: { ids: group } };
-      const res = await fetchJson(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, 30000);
-      for (const a of res.result || []) {
-        if (!a || !a.id) continue;
-        const m = (a.content && a.content.metadata) || {};
-        const image = a.content && a.content.links && a.content.links.image;
-        out.set(a.id, {
-          symbol: String(m.symbol || '').slice(0, 16) || null,
-          name: String(m.name || '').slice(0, 48) || null,
-          image: typeof image === 'string' && /^https:\/\//.test(image) ? image : null,
-        });
-      }
-    } catch { return out; } // RPC without DAS: coins show by address only
+      const infos = await rpc(() => conn.getMultipleAccountsInfo(group.map((m) => new PublicKey(m))), gap);
+      const legacy = [];
+      infos.forEach((info, i) => {
+        const m = info && L.decodeToken2022Metadata(info.data);
+        if (m) metaCache.set(group[i], { ...m, image: null }); else legacy.push(group[i]);
+      });
+      if (!legacy.length) continue;
+      const metas = await rpc(() => conn.getMultipleAccountsInfo(legacy.map((m) => L.metaplexAddress(m))), gap);
+      metas.forEach((info, i) => {
+        const m = info && L.decodeMetaplexMetadata(info.data);
+        if (m) metaCache.set(legacy[i], { ...m, image: null });
+      });
+    } catch (err) { console.warn('[indexer] coin names stopped early:', err.message); break; }
   }
-  return out;
+  return metaCache;
 }
 
 async function loadSolUsd() {
@@ -208,28 +244,51 @@ function assemble({ vaults, stable, configs, pending, logins, meta, solUsd, scan
   };
 }
 
-async function buildSnapshot({ rpcUrl, githubToken, scanMode }) {
-  const conn = new Connection(rpcUrl, 'confirmed');
-  const vaults = await loadGithubVaults(conn);
-  const stable = await loadStableBalances(conn, vaults);
+const COIN_SCAN_MS = 60 * 60 * 1000; // coin links rarely change; balances refresh every run
+const MAX_NAMED = 5000;
+let coinState = { configs: [], at: 0, failed: 0 };
+
+/** Runs one refresh, calling publish() as soon as each stage has something to show. */
+async function runIndex({ rpcUrl, githubToken, publish }) {
+  const conn = new Connection(rpcUrl, { commitment: 'confirmed', disableRetryOnRateLimit: true });
+  const gap = /api\.mainnet-beta\.solana\.com/.test(rpcUrl) ? 300 : 20;
+  const vaults = await loadGithubVaults(conn, gap);
   console.log(`[indexer] ${vaults.length} GitHub vaults read`);
-  // Biggest vaults first, so capped lookups cover the rows people see.
-  vaults.sort((a, b) => (b.unclaimedLamports + b.claimedLamports) - (a.unclaimedLamports + a.claimedLamports));
-  let configs = [], mode = 'failed', pending = new Map(), coinsError = null;
-  try {
-    ({ configs, mode } = await loadSharingConfigs(conn, new Set(vaults.map((v) => v.vault)), scanMode));
-    pending = await loadPending(conn, configs);
-  } catch (err) {
-    // Dev totals are still correct without the coin links, so serve them and say so.
-    configs = []; coinsError = 'The coin scan failed on this RPC';
-    console.error('[indexer] coin scan failed:', err.message);
+  // Most waiting first, so capped username lookups cover the rows people see.
+  vaults.sort((a, b) => (b.unclaimedLamports - a.unclaimedLamports) || (b.claimedLamports - a.claimedLamports));
+  const [logins, solUsd] = await Promise.all([resolveLogins(vaults.map((v) => v.id), githubToken), loadSolUsd()]);
+  const base = { vaults, stable: new Map(), configs: coinState.configs, pending: new Map(), logins, meta: metaCache, solUsd, scanMode: 'live' };
+  const first = coinState.at === 0;
+  if (first) publish({ ...assemble(base), coinsState: 'loading' });
+
+  base.stable = await loadStableBalances(conn, vaults, gap);
+  let coinsState = 'ready';
+  if (Date.now() - coinState.at > COIN_SCAN_MS) {
+    try {
+      const r = await loadSharingConfigs(conn, new Set(vaults.map((v) => v.vault)), gap);
+      coinState = { configs: r.configs, at: Date.now(), failed: r.failed };
+    } catch (err) {
+      console.error('[indexer] coin scan failed:', err.message);
+      if (first) coinsState = 'failed';
+    }
   }
-  const [logins, meta, solUsd] = await Promise.all([
-    resolveLogins(vaults.map((v) => v.id), githubToken),
-    loadTokenMeta(rpcUrl, [...new Set(configs.map((c) => c.mint))]),
-    loadSolUsd(),
-  ]);
-  return { ...assemble({ vaults, stable, configs, pending, logins, meta, solUsd, scanMode: mode }), coinsError };
+  if (coinsState === 'ready' && coinState.failed) coinsState = 'partial';
+  base.configs = coinState.configs;
+  if (first && base.configs.length) publish({ ...assemble(base), coinsState: 'loading' });
+  base.pending = await loadPending(conn, base.configs, gap);
+
+  const waiting = new Map(vaults.map((v) => [v.vault, v.unclaimedLamports + v.claimedLamports]));
+  const ranked = [...base.configs].sort((a, b) => waiting.get(b.routed[0].address) - waiting.get(a.routed[0].address));
+  await loadTokenMeta(conn, rpcUrl, ranked.slice(0, MAX_NAMED).map((c) => c.mint), gap);
+  publish({ ...assemble(base), coinsState });
 }
 
-module.exports = { buildSnapshot, assemble };
+/** GitHub login -> numeric id, for accounts the index has not named yet. */
+async function lookupLogin(login, token) {
+  const headers = { 'User-Agent': 'gitpay-indexer', Accept: 'application/vnd.github+json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const u = await fetchJson(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers }, 8000);
+  return { id: String(u.id), login: u.login };
+}
+
+module.exports = { runIndex, assemble, lookupLogin };

@@ -73,3 +73,27 @@ test('demo snapshot is consistent', () => {
   const queue = s.coins.find((c) => c.symbol === 'QUEUE');
   assert.ok(Math.abs(queue.pendingSol - 1.9) < 1e-6);
 });
+
+const str = (t) => { const b = Buffer.from(t), l = Buffer.alloc(4); l.writeUInt32LE(b.length); return Buffer.concat([l, b]); };
+
+test('reads names from Metaplex and Token-2022 metadata', () => {
+  const mp = Buffer.concat([Buffer.from([4]), Buffer.alloc(64), str('Tiny Queue\0\0\0'), str('QUEUE\0')]);
+  assert.deepEqual(L.decodeMetaplexMetadata(mp), { name: 'Tiny Queue', symbol: 'QUEUE' });
+  const body = Buffer.concat([Buffer.alloc(64), str('Tiny Queue'), str('QUEUE'), str('https://x')]);
+  const tlv = (type, b) => { const h = Buffer.alloc(4); h.writeUInt16LE(type, 0); h.writeUInt16LE(b.length, 2); return Buffer.concat([h, b]); };
+  const mint = Buffer.concat([Buffer.alloc(166), tlv(18, Buffer.alloc(64)), tlv(19, body)]);
+  assert.deepEqual(L.decodeToken2022Metadata(mint), { name: 'Tiny Queue', symbol: 'QUEUE' });
+  assert.equal(L.decodeToken2022Metadata(Buffer.alloc(82)), null);
+});
+
+test('list query filters, sorts and pages', () => {
+  const { listRows } = require('../src/query');
+  const s = demoSnapshot();
+  const devs = listRows(s, { tab: 'devs', sort: 'claimed', limit: 2 });
+  assert.equal(devs.total, 12);
+  assert.deepEqual(devs.rows.map((d) => d.login), ['demo-maintainer', 'example-labs']);
+  const coins = listRows(s, { tab: 'coins', status: 'claimed', q: 'labs' });
+  assert.equal(coins.total, 2);
+  assert.equal(coins.rows[0].dev.login, 'example-labs');
+  assert.equal(listRows(s, { tab: 'devs', offset: 10 }).rows.length, 2);
+});

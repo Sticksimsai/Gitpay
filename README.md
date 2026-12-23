@@ -31,10 +31,10 @@ Everything is read from Pump's fee program (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMG
 
 ## Known limits
 
-- **Not yet run against mainnet.** It was built where Solana RPCs were unreachable. The decoders are tested against buffers built from the IDL, and the server and UI against demo data. Check the first live index against a vault you know.
-- **GitHub's platform code is assumed to be 2.** The IDL does not list it. Every vault is re-derived from its seeds and dropped on mismatch, so a wrong code shows as zero GitHub vaults, not wrong data.
+- **GitHub's platform code (2) is not in the IDL.** Every vault is re-derived from its seeds and dropped on mismatch.
 - **Claimed and waiting are per dev, not per coin.** Pump keeps one vault per GitHub account. Splitting it by coin needs each coin's distribution history.
 - **Not yet distributed covers the bonding-curve vault only.** Fees still on the AMM side are not counted until swept.
-- **The full config scan needs a paid RPC.** `SHARING_SCAN=perVault` works on smaller plans, at ten queries per dev.
-- **Coins with no DAS metadata show by address.**
+- **The coin scan is heavy.** It reads fee-sharing configs in 256 slices, once an hour. Solana's public RPC throttles it, so a private RPC is faster and more reliable.
+- **Usernames fill in over time.** Without `GITHUB_TOKEN`, GitHub allows about 60 lookups an hour. Unnamed accounts show by GitHub id, and searching a username looks it up directly.
+- **Coin images need an RPC with the DAS API.** Names and tickers fall back to on-chain metadata.
 - **Cash-out is a placeholder.** No payout partner is wired in.

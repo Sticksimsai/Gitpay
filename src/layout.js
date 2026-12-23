@@ -105,10 +105,52 @@ function decodeSharingConfig(data) {
   };
 }
 
+const METAPLEX_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+
+function metaplexAddress(mint) {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from('metadata'), METAPLEX_PROGRAM.toBuffer(), new PublicKey(mint).toBuffer()], METAPLEX_PROGRAM)[0];
+}
+
+function cleanText(v, max) {
+  const t = String(v || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return t ? [...t].slice(0, max).join('') : null;
+}
+
+/** Reads two consecutive Borsh strings (name, symbol) at `off`. */
+function readNameSymbol(data, off) {
+  const out = [];
+  for (let i = 0; i < 2; i++) {
+    if (data.length < off + 4) return null;
+    const len = data.readUInt32LE(off);
+    if (len > 256 || data.length < off + 4 + len) return null;
+    out.push(data.subarray(off + 4, off + 4 + len).toString('utf8'));
+    off += 4 + len;
+  }
+  return { name: cleanText(out[0], 48), symbol: cleanText(out[1], 16) };
+}
+
+/** Metaplex metadata account: key u8, update authority, mint, then name and symbol. */
+function decodeMetaplexMetadata(data) {
+  return data.length > 65 && data[0] === 4 ? readNameSymbol(data, 65) : null;
+}
+
+/** Token-2022 mint with the TokenMetadata extension (type 19) stored on the mint itself. */
+function decodeToken2022Metadata(data) {
+  let off = 166; // 165-byte padded base + 1 byte account type
+  while (data.length >= off + 4) {
+    const type = data.readUInt16LE(off), len = data.readUInt16LE(off + 2);
+    if (type === 0) return null;
+    if (type === 19) return readNameSymbol(data.subarray(off + 4, off + 4 + len), 64);
+    off += 4 + len;
+  }
+  return null;
+}
+
 const SHARING_CONFIG_SLICE = 80 + 34 * 10;
 
 module.exports = {
   PFEE_PROGRAM, PUMP_PROGRAM, USDC_MINT, DISC, PLATFORM_GITHUB, SHARING_CONFIG_SLICE,
   socialVaultAddress, sharingConfigAddress, creatorVaultAddress, ataAddress,
-  decodeSocialFeePda, decodeSharingConfig,
+  decodeSocialFeePda, decodeSharingConfig, metaplexAddress, cleanText, decodeMetaplexMetadata, decodeToken2022Metadata,
 };

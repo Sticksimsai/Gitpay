@@ -1,7 +1,8 @@
 'use strict';
 const path = require('path');
 const express = require('express');
-const { buildSnapshot } = require('./indexer');
+const { runIndex, lookupLogin } = require('./indexer');
+const { listRows, devRow } = require('./query');
 const { demoSnapshot } = require('./demo');
 
 const PORT = process.env.PORT || 3000;
@@ -13,18 +14,21 @@ let snapshot = null;
 let lastError = null;
 let running = false;
 
+function publish(next) {
+  snapshot = next;
+  console.log(`[indexer] published ${next.totals.devs} GitHub vaults, ${next.totals.coins} coins (${next.coinsState})`);
+}
+
 async function refresh() {
   if (running) return;
   running = true;
   try {
-    snapshot = DEMO ? demoSnapshot() : await buildSnapshot({
-      rpcUrl: RPC_URL, githubToken: process.env.GITHUB_TOKEN, scanMode: process.env.SHARING_SCAN || 'auto',
-    });
+    if (DEMO) publish({ ...demoSnapshot(), coinsState: 'ready' });
+    else await runIndex({ rpcUrl: RPC_URL, githubToken: process.env.GITHUB_TOKEN, publish });
     lastError = null;
-    console.log(`[indexer] ${snapshot.totals.devs} GitHub vaults, ${snapshot.totals.coins} coins (${snapshot.scanMode})`);
   } catch (err) {
-    lastError = err.message; // keep serving the previous snapshot
-    console.error('[indexer] refresh failed:', err.message);
+    lastError = 'The last refresh failed'; // keep serving the previous snapshot
+    console.error('[indexer] refresh failed:', String(err.message).split(RPC_URL || '\0').join('[rpc]'));
   } finally { running = false; }
 }
 
@@ -37,21 +41,47 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/api/snapshot', (req, res) => {
-  if (!snapshot) return res.status(503).json({ error: lastError || 'First index is still running. Try again in a minute.' });
-  res.set('Cache-Control', 'public, max-age=30');
-  res.json({ ...snapshot, stale: lastError ? lastError : null });
+app.use('/api', (req, res, next) => {
+  if (!snapshot) return res.status(503).json({ error: lastError ? 'The first index failed. It will retry shortly.' : 'First index is still running. Try again in a minute.' });
+  next();
 });
 
-app.get('/api/dev/:login', (req, res) => {
-  if (!snapshot) return res.status(503).json({ error: 'Index not ready' });
-  const q = String(req.params.login).toLowerCase();
-  const dev = snapshot.devs.find((d) => (d.login || '').toLowerCase() === q || d.id === q);
-  if (!dev) return res.status(404).json({ error: 'No fee vault found for that GitHub account' });
-  res.json({ dev, coins: snapshot.coins.filter((c) => c.devId === dev.id), solUsd: snapshot.solUsd, updatedAt: snapshot.updatedAt, demo: snapshot.demo });
+app.get('/api/summary', (req, res) => {
+  const { updatedAt, demo, solUsd, totals, coinsState } = snapshot;
+  res.json({ updatedAt, demo, solUsd, totals, coinsState, stale: !!lastError });
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, error: lastError }));
+app.get('/api/list', (req, res) => {
+  const { tab, status, sort, q, offset, limit } = req.query;
+  res.json(listRows(snapshot, { tab, status, sort, q, offset, limit }));
+});
+
+const lookups = new Map(); // login -> id or null, so repeat searches do not spend GitHub's rate limit
+app.get('/api/dev/:key', async (req, res) => {
+  const key = String(req.params.key).toLowerCase();
+  if (!/^[a-z0-9-]{1,39}$/.test(key)) return res.status(400).json({ error: 'That is not a GitHub username' });
+  let dev = snapshot.devs.find((d) => (d.login || '').toLowerCase() === key || d.id === key);
+  if (!dev && !snapshot.demo) {
+    if (!lookups.has(key)) {
+      try {
+        const u = await lookupLogin(key, process.env.GITHUB_TOKEN);
+        lookups.set(key, u);
+      } catch (err) {
+        if (!/ 404/.test(err.message)) return res.status(503).json({ error: 'GitHub is limiting lookups right now. Try again later.' });
+        lookups.set(key, null);
+      }
+      if (lookups.size > 5000) lookups.delete(lookups.keys().next().value);
+    }
+    const u = lookups.get(key);
+    const hit = u && snapshot.devs.find((d) => d.id === u.id);
+    if (hit) dev = { ...hit, login: u.login };
+  }
+  if (!dev) return res.status(404).json({ error: 'No Pump.fun fee vault found for that GitHub account' });
+  const coins = snapshot.coins.filter((c) => c.devId === dev.id).sort((a, b) => b.pendingSol - a.pendingSol).slice(0, 200);
+  res.json({ dev: devRow(dev), coins });
+});
+
+app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));
 app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '5m' }));
 
 app.listen(PORT, () => {

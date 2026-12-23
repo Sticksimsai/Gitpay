@@ -182,66 +182,65 @@ function ago(iso) {
   return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : Math.round(m / 60) + 'h ago';
 }
 function day(ts) { return ts ? new Date(ts * 1000).toISOString().slice(0, 10) : 'Never'; }
-function matches(status) {
-  if (ui.filter === 'all') return true;
-  if (ui.filter === 'unclaimed') return status === 'unclaimed' || status === 'partial';
-  if (ui.filter === 'never') return status === 'unclaimed';
-  return status === 'claimed' || status === 'partial';
-}
 function tile(k, v, s, hot) { return h('div', { class: 'tile' + (hot ? ' hot' : '') }, h('div', { class: 'k', text: k }), h('div', { class: 'v', text: v }), s ? h('div', { class: 's', text: s }) : null); }
 function th(label, key) {
   if (!key) return h('div', { text: label });
   var on = ui.sort === key;
-  return h('div', { class: 'r' }, h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: function () { ui.sort = key; drawList(); } },
+  return h('div', { class: 'r' }, h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: function () { ui.sort = key; fetchList(); } },
     label, h('span', { class: 'arrow', 'aria-hidden': 'true', text: on ? '↓' : '↕' })));
 }
 function tabLabel() { return ui.tab === 'coins' ? 'coin' : 'account'; }
 
+var data = { total: 0, rows: [] }, reqId = 0;
+
+function fetchList(more) {
+  var mine = ++reqId;
+  var p = new URLSearchParams({ tab: ui.tab, status: ui.filter, sort: ui.sort, q: ui.q, offset: more ? data.rows.length : 0 });
+  fetch('api/list?' + p).then(function (r) { if (!r.ok) throw new Error('list'); return r.json(); }).then(function (j) {
+    if (mine !== reqId) return;
+    data = { total: j.total, rows: more ? data.rows.concat(j.rows) : j.rows };
+    drawList();
+  }).catch(function () {
+    if (mine === reqId && listBox) listBox.replaceChildren(h('p', { class: 'empty', text: 'Could not load the list. Try again in a moment.' }));
+  });
+}
+
 function drawList() {
   if (!listBox) return;
-  var byId = {}, q = ui.q.toLowerCase(), list, n = 0;
-  S.devs.forEach(function (d) { byId[d.id] = d; });
+  var list, n = 0;
   if (ui.tab === 'coins') {
-    var by = { waiting: function (c) { return byId[c.devId].unclaimedSol; }, claimed: function (c) { return byId[c.devId].claimedSol; },
-      pending: function (c) { return c.pendingSol; }, share: function (c) { return c.shareBps; } };
-    var f = by[ui.sort] || by.waiting;
-    var rows = S.coins.filter(function (c) {
-      var d = byId[c.devId];
-      return matches(d.status) && (!q || [(c.symbol || ''), (c.name || ''), c.mint, (d.login || ''), d.id].join(' ').toLowerCase().indexOf(q) >= 0);
-    }).sort(function (a, b) { return f(b) - f(a); });
     list = h('div', { class: 'list coins' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'Coin' }), h('div', { text: 'Fees go to' }),
       th('Share', 'share'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Undistributed', 'pending'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
-    rows.forEach(function (c) {
-      var d = byId[c.devId];
+    data.rows.forEach(function (c) {
+      var d = c.dev;
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
         h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
           h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: c.name || 'Unnamed coin' }), copyChip(c.mint, 'coin address'))),
         h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
-          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.coins.length + (d.coins.length === 1 ? ' coin' : ' coins') + ' pay this vault' }))),
+          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.coinCount + (d.coinCount === 1 ? ' coin pays' : ' coins pay') + ' this vault' }))),
         h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }),
         num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'), num(c.pendingSol, 'Undistributed'), pill(d.status),
         h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
     });
   } else {
-    var dby = { waiting: function (d) { return d.unclaimedSol; }, claimed: function (d) { return d.claimedSol; },
-      coins: function (d) { return d.coins.length; }, last: function (d) { return d.lastClaimed || 0; } };
-    var g = dby[ui.sort] || dby.waiting;
-    var drows = S.devs.filter(function (d) { return matches(d.status) && (!q || ((d.login || '') + ' ' + d.id).toLowerCase().indexOf(q) >= 0); })
-      .sort(function (a, b) { return g(b) - g(a); });
     list = h('div', { class: 'list devs' }, h('div', { class: 'head' }, h('div', { text: '#' }), h('div', { text: 'GitHub account' }),
       th('Coins', 'coins'), th('Waiting', 'waiting'), th('Claimed', 'claimed'), th('Last claim', 'last'), h('div', { text: 'Status' }), h('div', { class: 'r', text: 'Vault' })));
-    drows.forEach(function (d) {
+    data.rows.forEach(function (d) {
       list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(++n) }),
         h('div', { class: 'who' }, avatar(d.avatar, 'gh'),
-          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.org ? 'Organization' : 'GitHub user' }), copyChip(d.vault, 'vault address'))),
-        h('div', { class: 'num', 'data-k': 'Coins', text: String(d.coins.length) }),
+          h('div', { class: 't' }, h('a', { class: 'a', href: devHref(d), text: devName(d) }), h('div', { class: 'b', text: d.org ? 'Organization' : 'GitHub account' }), copyChip(d.vault, 'vault address'))),
+        h('div', { class: 'num', 'data-k': 'Coins', text: S.coinsState === 'loading' && !d.coinCount ? '…' : String(d.coinCount) }),
         num(d.unclaimedSol, 'Waiting'), num(d.claimedSol, 'Claimed'),
         h('div', { class: 'num' + (d.lastClaimed ? '' : ' zero'), 'data-k': 'Last claim', text: day(d.lastClaimed) }), pill(d.status),
         h('a', { class: 'btn', href: devHref(d), text: 'View vault' })));
     });
   }
-  if (!n) list.appendChild(h('div', { class: 'empty', text: 'No ' + tabLabel() + 's match.' }));
-  listBox.replaceChildren(list);
+  if (!n) list.appendChild(h('div', { class: 'empty' }, 'No ' + tabLabel() + 's match. ',
+    /^[A-Za-z0-9-]{1,39}$/.test(ui.q) ? h('a', { href: '#/gh/' + encodeURIComponent(ui.q), text: 'Look up @' + ui.q + ' on GitHub' }) : null));
+  var foot = h('div', { style: 'display:flex;align-items:center;gap:14px;margin-top:12px' },
+    h('span', { class: 'upd', text: 'Showing ' + n.toLocaleString('en-US') + ' of ' + data.total.toLocaleString('en-US') }),
+    n < data.total ? h('button', { type: 'button', class: 'btn', text: 'Show more', onclick: function () { fetchList(true); } }) : null);
+  listBox.replaceChildren(list, foot);
 }
 
 function explorer() {
@@ -254,21 +253,21 @@ function explorer() {
     h('div', { class: 'tiles' },
       tile('Waiting to be claimed', sol(t.unclaimedSol) + ' SOL', usd(t.unclaimedSol), true),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol)),
-      tile('Devs with a vault', t.devsClaimed + ' / ' + t.devs, 'have claimed · ' + t.devsUnclaimed + ' never have'),
-      tile('Coins tracked', String(t.coins), sol(t.pendingSol) + ' SOL undistributed'))));
+      tile('Devs with a vault', t.devs.toLocaleString('en-US'), t.devsClaimed.toLocaleString('en-US') + ' have claimed · ' + t.devsUnclaimed.toLocaleString('en-US') + ' have fees and never did'),
+      tile('Coins tracked', S.coinsState === 'loading' && !t.coins ? 'Loading…' : t.coins.toLocaleString('en-US'), sol(t.pendingSol) + ' SOL undistributed'))));
 
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
-    oninput: function (e) { ui.q = e.target.value.trim(); drawList(); } });
-  var status = h('select', { id: 'status', onchange: function (e) { ui.filter = e.target.value; drawList(); } },
+    oninput: function (e) { ui.q = e.target.value.trim(); clearTimeout(ui.t); ui.t = setTimeout(fetchList, 250); } });
+  var status = h('select', { id: 'status', onchange: function (e) { ui.filter = e.target.value; fetchList(); } },
     h('option', { value: 'all', text: 'Any' }), h('option', { value: 'unclaimed', text: 'Fees waiting' }),
     h('option', { value: 'never', text: 'Never claimed' }), h('option', { value: 'claimed', text: 'Has claimed' }));
   status.value = ui.filter;
   var seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'View' });
   ['coins', 'devs'].forEach(function (tab) {
-    seg.appendChild(h('button', { type: 'button', 'aria-pressed': ui.tab === tab ? 'true' : 'false', text: tab === 'coins' ? 'Coins' : 'Devs', onclick: function () {
+    seg.appendChild(h('button', { type: 'button', 'aria-pressed': ui.tab === tab ? 'true' : 'false', 'data-tab': tab, text: tab === 'coins' ? 'Coins' : 'Devs', onclick: function () {
       ui.tab = tab; ui.sort = 'waiting';
-      Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b.textContent.toLowerCase() === tab ? 'true' : 'false'); });
-      drawList();
+      Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tab') === tab ? 'true' : 'false'); });
+      fetchList();
     } }));
   });
   frag.appendChild(h('div', { class: 'tools' }, search, h('label', { class: 'sel' }, 'Status', status), seg, h('span', { class: 'upd', text: 'updated ' + ago(S.updatedAt) })));
@@ -278,14 +277,11 @@ function explorer() {
   return frag;
 }
 
-function vaultPage(key) {
-  var k = decodeURIComponent(key).toLowerCase();
-  var d = S.devs.filter(function (x) { return (x.login || '').toLowerCase() === k || x.id === k; })[0];
+function vaultPage(d, coins, message) {
   var frag = document.createDocumentFragment();
   listBox = null;
   frag.appendChild(h('a', { class: 'back', href: '#/', text: '← Back to tracker' }));
-  if (!d) { frag.appendChild(h('div', { class: 'empty', text: 'No fee vault found for that GitHub account.' })); return frag; }
-  var coins = S.coins.filter(function (c) { return c.devId === d.id; });
+  if (!d) { frag.appendChild(h('div', { class: 'empty', text: message })); return frag; }
   var pending = coins.reduce(function (a, c) { return a + c.pendingSol; }, 0);
   var tiles = h('div', { class: 'tiles' },
     tile('Waiting in vault', sol(d.unclaimedSol) + ' SOL', usd(d.unclaimedSol), true),
@@ -307,6 +303,7 @@ function vaultPage(key) {
       h('div', { class: 'num', 'data-k': 'Share', text: (c.shareBps / 100) + '%' }), num(c.pendingSol, 'Undistributed'),
       h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
   });
+  if (!coins.length) list.appendChild(h('div', { class: 'empty', text: S.coinsState === 'ready' ? 'No coin routes fees here right now.' : 'Coin links are not fully loaded yet.' }));
   frag.appendChild(list);
 
   var link = location.origin + location.pathname + devHref(d);
@@ -334,13 +331,20 @@ function vaultPage(key) {
 function render() {
   if (!S) return;
   var m = route.match(/^#\/gh\/(.+)$/);
-  app.replaceChildren(m ? vaultPage(m[1]) : explorer());
-  if (!m) drawList();
+  if (m) {
+    var want = route;
+    app.replaceChildren(vaultPage(null, [], 'Loading vault…'));
+    fetch('api/dev/' + m[1]).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+      if (route === want) app.replaceChildren(x.ok ? vaultPage(x.j.dev, x.j.coins) : vaultPage(null, [], x.j.error || 'Could not load this vault.'));
+    }).catch(function () { if (route === want) app.replaceChildren(vaultPage(null, [], 'Could not load this vault. Try again in a moment.')); });
+  } else { app.replaceChildren(explorer()); fetchList(); }
   document.getElementById('fresh').textContent = S.demo ? 'Demo data' : 'Updated ' + ago(S.updatedAt);
   var b = document.getElementById('banner');
   b.replaceChildren();
   if (S.demo) b.appendChild(h('div', { class: 'banner', text: 'Demo data. These accounts, coins and amounts are made up. Set SOLANA_RPC_URL on the server to index mainnet.' }));
-  else if (S.coinsError) b.appendChild(h('div', { class: 'banner', text: 'Coin links could not be loaded this time. Dev totals below are live.' }));
+  else if (S.coinsState === 'loading') b.appendChild(h('div', { class: 'banner', text: 'Dev totals are live. Coin links are still loading, which can take several minutes after a restart.' }));
+  else if (S.coinsState === 'failed') b.appendChild(h('div', { class: 'banner', text: 'Dev totals are live. Coin links could not be loaded this time.' }));
+  else if (S.coinsState === 'partial') b.appendChild(h('div', { class: 'banner', text: 'Some coins may be missing: part of the last coin scan failed.' }));
   else if (S.stale) b.appendChild(h('div', { class: 'banner', text: 'The last refresh failed, so these figures may be out of date.' }));
 }
 window.addEventListener('hashchange', function () { route = location.hash; render(); window.scrollTo(0, 0); });
@@ -349,14 +353,20 @@ document.addEventListener('click', function (e) {
   if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.getAttribute('href')); }
 });
 
-function load(first) {
-  if (window.__SNAPSHOT__) { S = window.__SNAPSHOT__; render(); return; }
-  fetch('api/snapshot').then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Index not ready'); return j; }); })
-    .then(function (j) { S = j; if (S.coinsError && first) ui.tab = 'devs'; if (first || !listBox) render(); else drawList(); })
+function load() {
+  fetch('api/summary').then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Index not ready'); return j; }); })
+    .then(function (j) {
+      var before = S;
+      S = j;
+      if (!before && j.coinsState !== 'ready' && !j.totals.coins) ui.tab = 'devs';
+      // Redraw only when something changed, and never under someone who is typing or has paged down.
+      if (!before) render();
+      else if (before.updatedAt !== j.updatedAt && listBox && document.activeElement.id !== 'q' && data.rows.length <= 100) render();
+    })
     .catch(function (err) { if (!S) app.replaceChildren(h('p', { class: 'empty', text: err.message })); });
 }
-load(true);
-setInterval(function () { if (!window.__SNAPSHOT__) load(false); }, 60000);
+load();
+setInterval(load, 30000);
 </script>
 </body>
 </html>
