@@ -60,6 +60,6 @@ Logo files are in `public/brand/`: the mark in green, black and white (SVG), the
 ## Dev pages and community support
 
 - `public/dev.js` builds the front-page dev card, the profile card and the community section.
-- `/api/community?mints=` returns each coin creator's own description and links. `src/community.js` reads them from the coin's metadata file. That address is untrusted, so the server only fetches from a short list of hosts, caps the size, and keeps only `https` links.
+- `/api/community?mints=` returns each coin creator's own description and links. `src/community.js` reads them from the coin's metadata file. That address is untrusted, so the server only connects to public addresses over https, follows no redirects, caps the size and time, and keeps only `https` links.
 - Payout counts, dates and monthly totals come from the vault history in `src/history.js`.
 - Icons are from Lucide (ISC licence), in `public/icons.js`.

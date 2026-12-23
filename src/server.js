@@ -163,6 +163,7 @@ app.get('/api/community', async (req, res) => {
   const mints = String(req.query.mints || '').split(',').filter((m) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)).slice(0, 6);
   if (DEMO) return res.json(Object.fromEntries(mints.map((m) => [m, { about: 'A made-up community that likes this made-up dev. This text shows where a coin\u2019s own description goes.', x: 'https://x.com/example', telegram: null, website: 'https://example.com/' }])));
   const known = mints.filter((m) => snapshot.meta.has(m)); // only coins this site lists
+  res.set('Cache-Control', 'no-store');
   res.json(await community.get(known).catch(() => ({})));
 });
 

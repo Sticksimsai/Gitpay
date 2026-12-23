@@ -266,7 +266,12 @@ test('community links only accept safe addresses', async () => {
   const cid = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy';
   assert.equal(sources(`https://ipfs.io/ipfs/${cid}`)[0], `https://ipfs.io/ipfs/${cid}`);
   assert.equal(sources(`https://evil.example/ipfs/${cid}`)[0], `https://ipfs.io/ipfs/${cid}`);
-  for (const bad of ['http://169.254.169.254/x', 'https://localhost/x', 'https://notpump.fun/a', 'https://pump.fun.evil.com/a', 'file:///etc/passwd', '', null]) assert.deepEqual(sources(bad), []);
+  for (const bad of ['http://169.254.169.254/x', 'https://localhost/x', 'https://127.0.0.1/a', 'https://[::1]/a', 'https://2130706433/a', 'https://a.example:8443/a', 'https://u:p@a.example/', 'file:///etc/passwd', '', null]) assert.deepEqual(sources(bad), []);
+  assert.deepEqual(sources('https://meta.example.io/data/1'), ['https://meta.example.io/data/1']);
+  const { isPublic, getSmallJson } = require('../src/community');
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::ffff:10.0.0.1']) assert.equal(isPublic(ip), false, ip);
+  assert.equal(isPublic('8.8.8.8'), true);
+  await assert.rejects(getSmallJson('https://localhost/x'), /not a public address/);
   const a = readAbout({ description: ' hi\n there ', twitter: 'https://x.com/a', telegram: 'https://evil.example/t', website: 'javascript:alert(1)' });
   assert.deepEqual(a, { about: 'hi there', x: 'https://x.com/a', telegram: null, website: null });
   const mint = Keypair.generate().publicKey.toBase58();

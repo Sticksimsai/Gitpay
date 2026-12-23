@@ -53,6 +53,7 @@
 .facts{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none}
 .fact{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .fact .ic{color:var(--dim)}
+.fbody .fact{max-width:100%}.fbody .fact span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .col2{display:grid;grid-template-columns:1fr 1fr}
 .bio{color:#c3d0c8}.why{color:var(--muted);font-size:14px}
 

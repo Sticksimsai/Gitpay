@@ -6,7 +6,7 @@ var told = {}; // mint -> what its creator wrote, kept so refreshes do not ask t
 
 function out(href, attrs) { var a = { href: href, target: '_blank', rel: 'noopener noreferrer nofollow' }; for (var k in attrs || {}) a[k] = attrs[k]; return h.apply(null, ['a', a].concat(Array.prototype.slice.call(arguments, 2))); }
 function big(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n); }
-function fact(icon, text, title) { return h('span', { class: 'fact', title: title || null }, I(icon, 14), text); }
+function fact(icon, text, title) { return h('span', { class: 'fact', title: title || null }, I(icon, 14), h('span', { text: text })); }
 function dateText(ts, withDay) { return new Date(ts * 1000).toLocaleDateString('en-GB', withDay ? { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 
 /** Coins drawn as branches merging up into the dev. */
@@ -27,7 +27,7 @@ function featCard(f) {
   var d = f.dev, cs = f.coins, left = d.coinCount - cs.length, repo = d.repos[0];
   var facts = h('div', { class: 'facts' }, fact(d.org ? 'building-2' : 'user', d.org ? 'Organization' : 'Developer'),
     d.followers ? fact('users', big(d.followers) + ' followers') : null,
-    repo && repo.stars >= 10 ? fact('star', big(repo.stars) + ' on ' + repo.name, 'Most-starred project') : null);
+    repo && repo.stars >= 10 ? fact('star', big(repo.stars) + ' on ' + repo.name, 'Most-starred project: ' + repo.name) : null);
   var list = h('ul', { class: 'merge' });
   cs.forEach(function (c) {
     list.appendChild(h('li', null, coinPic(c.mint, c.symbol), h('span', { class: 't' }, h('b', { text: c.symbol || short(c.mint) }), h('small', { text: cap(c.capUsd) + ' market cap' })),
@@ -102,7 +102,7 @@ function commCard(c, all, done) {
   var fill = function () {
     var t = told[c.mint];
     words.className = 'says' + (t === undefined ? ' wait' : '');
-    words.textContent = t && t.about ? t.about : t === undefined ? 'Loading what they say\u2026' : 'No description from this coin\u2019s creator.';
+    words.textContent = t && t.about ? t.about : t === undefined ? 'Loading what they say\u2026' : t.failed ? 'Couldn\u2019t load this coin\u2019s description.' : 'No description from this coin\u2019s creator.';
     links.replaceChildren(out('https://pump.fun/coin/' + c.mint, { class: 'btn' }, I('chart-column'), 'Pump.fun'));
     if (t && t.x) links.appendChild(out(t.x, { class: 'btn' }, 'X', I('external-link', 13)));
     if (t && t.telegram) links.appendChild(out(t.telegram, { class: 'btn' }, I('send'), 'Telegram'));
@@ -121,6 +121,17 @@ function commCard(c, all, done) {
   return card;
 }
 
+/** Asks for the creators' own words, and asks again for slow ones. */
+function hear(mints, cards, tries) {
+  var ask = mints.filter(function (m) { return told[m] === undefined; });
+  if (!ask.length) return;
+  fetch('api/community?mints=' + ask.join(',')).then(function (r) { return r.ok ? r.json() : {}; }, function () { return {}; }).then(function (j) {
+    ask.forEach(function (m) { if (j[m]) told[m] = j[m]; else if (tries <= 1) told[m] = { failed: true }; });
+    cards.forEach(function (c) { c.fill(); });
+    if (tries > 1) setTimeout(function () { if (cards[0].isConnected) hear(mints, cards, tries - 1); }, 4000);
+  });
+}
+
 function support(d, coins, pay, done) {
   var frag = document.createDocumentFragment(), all = d.totalSol + d.claimedSol, live = coins.filter(function (c) { return c.earnedSol > 0; }).slice(0, 6);
   frag.appendChild(title('Community support', 'The coins sending ' + (d.name || devName(d)) + ' money, what they say about themselves, and how much each has paid.'));
@@ -135,9 +146,7 @@ function support(d, coins, pay, done) {
   if (live.length) {
     var cards = live.map(function (c) { return commCard(c, all, done); });
     frag.appendChild(h.apply(null, ['div', { class: 'comms' }].concat(cards)));
-    var ask = live.filter(function (c) { return told[c.mint] === undefined; }).map(function (c) { return c.mint; });
-    if (ask.length) fetch('api/community?mints=' + ask.join(',')).then(function (r) { if (!r.ok) throw new Error('community'); return r.json(); })
-      .then(function (j) { ask.forEach(function (m) { told[m] = j[m] || null; }); }).catch(function () { ask.forEach(function (m) { told[m] = null; }); }).then(function () { cards.forEach(function (c) { c.fill(); }); });
+    hear(live.map(function (c) { return c.mint; }), cards, 4);
     frag.appendChild(h('p', { class: 'note warn' }, I('shield-check', 18), h('span', { text: 'Descriptions and links are written by each coin\u2019s creator, and Gitpay doesn\u2019t check them. Don\u2019t connect a wallet on a site you don\u2019t trust. Anyone can launch a coin, so being listed here doesn\u2019t mean the dev is involved.' })));
   }
   return { node: frag, shown: live.length };
