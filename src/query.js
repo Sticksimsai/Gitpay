@@ -70,7 +70,7 @@ function coinsOf(snapshot, devId, max, paid = new Map()) {
   const mine = snapshot.coins.filter((c) => c.devId === devId);
   const listed = new Set(mine.map((c) => c.mint));
   // Coins that paid this vault before but no longer route here still count towards its total.
-  for (const mint of paid.keys()) if (!listed.has(mint)) mine.push({ mint, devId, shareBps: null, locked: false, pendingSol: 0, past: true });
+  for (const mint of paid.keys()) if (!listed.has(mint)) mine.push({ mint, devId, shareBps: null, locked: null, pendingSol: 0, past: true });
   const earned = (c) => (paid.get(c.mint) || 0) / 1e9 + (c.pendingSol || 0);
   return mine.sort((a, b) => earned(b) - earned(a)).slice(0, max)
     .map((c) => ({ ...coinRow(snapshot, c), past: !!c.past && snapshot.coinsState !== 'loading', earnedSol: earned(c) }));

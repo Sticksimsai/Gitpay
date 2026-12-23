@@ -107,7 +107,7 @@ app.get('/api/dev/:key', async (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '5m' }));
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
 app.listen(PORT, () => {
   console.log(`Gitpay on :${PORT} ${DEMO ? '(demo data: set SOLANA_RPC_URL for live)' : '(live)'}`);

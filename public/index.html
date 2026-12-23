@@ -295,7 +295,7 @@ function vaultPage(d, coins, message, pay) {
   if (d.stableUnclaimed) tiles.appendChild(tile('USDC waiting', d.stableUnclaimed.toFixed(2)));
   frag.appendChild(h('section', { class: 'hero', style: 'margin-top:14px' },
     h('div', { class: 'vhead' }, avatar(d.avatar, 'gh'),
-      h('div', null, h('h1', { style: 'margin:0', text: devName(d) }), h('div', { class: 'b', text: (d.org ? 'GitHub organization · ' : '') + d.coinCount.toLocaleString('en-US') + (d.coinCount === 1 ? ' coin routes' : ' coins route') + ' fees here' })),
+      h('div', null, h('h1', { style: 'margin:0', text: devName(d) }), h('div', { class: 'b', text: (d.org ? 'GitHub organization · ' : '') + (S.coinsState === 'loading' && !d.coinCount ? 'Counting coins…' : d.coinCount.toLocaleString('en-US') + (d.coinCount === 1 ? ' coin routes' : ' coins route') + ' fees here') })),
       pill(d.status)),
     tiles));
 
@@ -311,7 +311,7 @@ function vaultPage(d, coins, message, pay) {
   coins.forEach(function (c, i) {
     list.appendChild(h('div', { class: 'row' }, h('div', { class: 'rank', text: String(i + 1) }),
       h('div', { class: 'who' }, avatar(c.image, (c.symbol || '?').slice(0, 2).toUpperCase()),
-        h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.past ? ' · no longer pays this dev' : c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
+        h('div', { class: 't' }, h('div', { class: 'a', text: c.symbol || short(c.mint) }), h('div', { class: 'b', text: (c.name || 'Unnamed coin') + (c.past ? ' · no longer pays this dev' : c.locked === null ? '' : c.locked ? ' · split locked' : ' · split can still change') }), copyChip(c.mint, 'coin address'))),
       h('div', { class: 'num', 'data-k': 'Share', text: c.shareBps === null ? '—' : (c.shareBps / 100) + '%' }), num(c.earnedSol, done ? 'Earned for dev' : 'Counted so far'),
       h('a', { class: 'btn', href: 'https://pump.fun/coin/' + c.mint, target: '_blank', rel: 'noopener noreferrer', text: 'View on Pump ↗' })));
   });
