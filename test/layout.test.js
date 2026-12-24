@@ -286,3 +286,15 @@ test('monthly support keeps empty months', () => {
   const m = monthly(new Map([['2026-09', 2e9], ['2026-11', 1e9]]), new Date('2026-12-05T00:00:00Z'));
   assert.deepEqual(m.map((x) => [x.month, x.sol]), [['2026-09', 2], ['2026-10', 0], ['2026-11', 1], ['2026-12', 0]]);
 });
+
+test('sponsors are read from the public page, and a refusal stops the queue', async () => {
+  const { Sponsors } = require('../src/sponsors');
+  const seen = [], codes = { yes: 200, no: 302, busy: 429 };
+  const s = new Sponsors({ gapMs: 0, file: '/tmp/gitpay-none/none.json', fetchImpl: async (u) => { const n = u.split('/').pop(); seen.push(n); return { status: codes[n] }; } });
+  s.save = () => {};
+  const devs = ['yes', 'no', 'busy', 'later'].map((login, i) => ({ id: 'x' + i, login }));
+  s.request([...devs, { id: 'x9', login: '../etc' }]);
+  while (s.running) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(devs.map((d) => s.of(d.id)), [true, false, null, null]);
+  assert.deepEqual(seen, ['yes', 'no', 'busy']);
+});

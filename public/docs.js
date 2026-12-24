@@ -1,7 +1,7 @@
 'use strict';
 // The docs page. Plain content, built with the page's own h() helper.
 var Docs = (function () {
-  var TOC = [['overview', 'Overview'], ['money', 'How the money moves'], ['numbers', 'Reading the numbers'], ['claim', 'Claiming your fees'], ['orgs', 'Organizations'], ['safety', 'Staying safe'], ['updates', 'How fresh it is'], ['api', 'API'], ['faq', 'Questions']];
+  var TOC = [['overview', 'Overview'], ['money', 'How the money moves'], ['numbers', 'Reading the numbers'], ['claim', 'Claiming your fees'], ['orgs', 'Organizations'], ['support', 'Direct support'], ['safety', 'Staying safe'], ['updates', 'How fresh it is'], ['api', 'API'], ['faq', 'Questions']];
 
   function page(h, S) {
     function p() { return h.apply(null, ['p', null].concat(Array.prototype.slice.call(arguments))); }
@@ -59,6 +59,10 @@ var Docs = (function () {
       sec('orgs',
         p('Coins can also point at a GitHub organization. Pump\u2019s app asks for a ', h('b', { text: 'public member' }), ' of the organization to claim. Earlier versions of Pump\u2019s own docs said organizations were not supported and that fees sent to them could be lost for good.'),
         p('If your organization is owed fees, make your membership public on GitHub, then check with Pump before counting on the money.')),
+
+      sec('support',
+        p('A dev page marked \u201cTakes sponsorships\u201d belongs to someone with a GitHub Sponsors page. You can pay them by card there today. That money goes through GitHub, not Gitpay.'),
+        p('Paying coin fees out as sponsorships is planned, not live. ', h('a', { href: '#/support', text: 'See how it will work' }), '.')),
 
       sec('safety',
         list('ul', [

@@ -27,6 +27,7 @@ function featCard(f) {
   var d = f.dev, cs = f.coins, left = d.coinCount - cs.length, repo = d.repos[0];
   var facts = h('div', { class: 'facts' }, fact(d.org ? 'building-2' : 'user', d.org ? 'Organization' : 'Developer'),
     d.followers ? fact('users', big(d.followers) + ' followers') : null,
+    d.sponsors ? h('span', { class: 'fact heart' }, I('heart', 14), h('span', { text: 'Takes sponsorships' })) : null,
     repo && repo.stars >= 10 ? fact('star', big(repo.stars) + ' on ' + repo.name, 'Most-starred project: ' + repo.name) : null);
   var list = h('ul', { class: 'merge' });
   cs.forEach(function (c) {
@@ -63,6 +64,19 @@ function idCard(d) {
     }))));
   }
   return card;
+}
+
+/** Support in ordinary money, which works today for anyone with a GitHub Sponsors page. */
+function directCard(d) {
+  var who = d.name || devName(d);
+  if (!d.login) return null;
+  if (d.sponsors === true) return h('section', { class: 'card direct yes' }, h('div', null, h('h2', null, I('heart', 20), 'Support ' + who + ' directly'),
+    h('p', { text: 'They take GitHub Sponsors. Pay by card, and GitHub sends it to the bank account they\u2019ve already set up. No crypto, and nothing for them to claim.' }),
+    h('p', { class: 'note', text: 'This goes from you to them through GitHub. Gitpay never touches it and takes nothing.' })),
+    h('a', { class: 'btn go', href: 'https://github.com/sponsors/' + d.login, target: '_blank', rel: 'noopener noreferrer' }, 'Sponsor on GitHub', I('external-link')));
+  return h('section', { class: 'card direct' }, h('div', null, h('h2', null, I('heart', 20), 'Direct support'),
+    h('p', { text: d.sponsors === false ? who + ' doesn\u2019t have a GitHub Sponsors page. If this is you, setting one up lets people pay you by card, straight to your bank.' : 'We haven\u2019t checked yet whether ' + who + ' takes GitHub Sponsors.' })),
+    d.sponsors === false ? h('a', { class: 'btn big', href: 'https://github.com/sponsors', target: '_blank', rel: 'noopener noreferrer' }, 'Set up Sponsors', I('external-link')) : h('a', { class: 'btn big', href: 'https://github.com/sponsors/' + d.login, target: '_blank', rel: 'noopener noreferrer' }, 'Look on GitHub', I('external-link')));
 }
 
 /** The money: one total, and what it is made of. */

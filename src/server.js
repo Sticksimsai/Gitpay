@@ -5,6 +5,7 @@ const { enrichDev, runIndex, lookupLogin, nameCoins } = require('./indexer');
 const { listRows, coinsOf } = require('./query');
 const { Market } = require('./market');
 const { Community } = require('./community');
+const { Sponsors } = require('./sponsors');
 const { demoSnapshot } = require('./demo');
 const { PayoutHistory, monthly } = require('./history');
 const { createAuth } = require('./auth');
@@ -26,6 +27,7 @@ const PRELOAD = 25; // biggest vaults read in the background, so their pages ope
 
 const { GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET } = process.env;
 const GITHUB_AUTH = process.env.GITHUB_TOKEN || (GITHUB_CLIENT_ID && GITHUB_CLIENT_SECRET ? `${GITHUB_CLIENT_ID}:${GITHUB_CLIENT_SECRET}` : '');
+const sponsors = new Sponsors({ token: GITHUB_AUTH });
 const auth = createAuth({
   clientId: GITHUB_CLIENT_ID, clientSecret: GITHUB_CLIENT_SECRET, sessionSecret: process.env.SESSION_SECRET,
   publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL,
@@ -46,7 +48,10 @@ async function withCaps(rows) {
 }
 
 function publish(next) {
+  if (DEMO) next.devs.forEach((d, i) => { d.sponsors = i % 3 === 0; });
+  else sponsors.apply(next.devs);
   snapshot = next;
+  if (!DEMO) sponsors.request([...next.devs].filter((d) => d.totalSol >= 1 && d.login).sort((a, b) => b.totalSol - a.totalSol).slice(0, 600));
   if (history) topDevs(FEATURED).forEach((d) => history.request(d.id, d.vault, false)); // the cards need these first
   console.log(`[indexer] published ${next.totals.devs} GitHub vaults, ${next.totals.coins} coins (${next.coinsState})`);
 }
@@ -98,7 +103,8 @@ app.use('/api', (req, res, next) => {
 
 app.get('/api/summary', (req, res) => {
   const { updatedAt, demo, solUsd, totals, coinsState } = snapshot;
-  res.json({ updatedAt, demo, solUsd, totals, coinsState, stale: !!lastError });
+  const named = snapshot.devs.filter((d) => typeof d.sponsors === 'boolean' && d.totalSol >= 1);
+  res.json({ updatedAt, demo, solUsd, totals: { ...totals, sponsorsChecked: named.length, sponsorsYes: named.filter((d) => d.sponsors).length }, coinsState, stale: !!lastError });
 });
 
 app.get('/api/list', async (req, res) => {
@@ -135,7 +141,7 @@ app.get('/api/dev/:key', async (req, res) => {
     if (hit) dev = { ...hit, login: u.login };
   }
   if (!dev) return res.status(404).json({ error: 'No fees found for @' + key });
-  if (!DEMO) await enrichDev(dev, GITHUB_AUTH);
+  if (!DEMO) { await enrichDev(dev, GITHUB_AUTH); dev.sponsors = sponsors.of(dev.id); sponsors.request([dev], true); }
   const job = history && history.request(dev.id, dev.vault, true);
   const paid = job ? job.paid : demoPaid(dev);
   let coins = coinsOf(snapshot, dev.id, 100, paid);
@@ -231,7 +237,7 @@ app.get('/api/featured', async (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, ready: !!snapshot, demo: DEMO, coins: snapshot ? snapshot.coinsState : null, error: lastError }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, file) => res.set('Cache-Control', /\.(mp4|jpg)$/.test(file) ? 'public, max-age=86400' : 'no-cache') }));
 
 app.listen(PORT, () => {
   console.log(`Gitpay on :${PORT} ${DEMO ? '(demo data: set SOLANA_RPC_URL for live)' : '(live)'}`);

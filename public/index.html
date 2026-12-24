@@ -123,14 +123,13 @@ button,input,select{font:inherit;color:inherit}
 }
 </style>
 <link rel="stylesheet" href="motion.css">
-<link rel="stylesheet" href="steps.css">
 
 </head>
 <body>
 <header class="top"><div class="in">
   <a class="brand" href="#/" aria-label="Gitpay home"><svg class="logo" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><path class="lg-line" pathLength="100" d="M38.18 12.98A20 20 0 1 0 52 32H35"/><circle class="lg-node" cx="48" cy="19.4" r="5.6"/><circle class="lg-coin" cx="33" cy="32" r="7"/></svg><span class="word"><b>Git</b><i>pay</i></span></a>
   <span class="live"><span class="dot" aria-hidden="true"></span><span id="fresh"></span></span>
-  <nav class="nav" aria-label="Main"><a href="#/" id="nav-home" aria-current="page">Tracker</a><a href="#/docs" id="nav-docs">Docs</a><a href="https://pump.fun" target="_blank" rel="noopener noreferrer">Pump.fun</a><a href="#/me" id="nav-me" hidden>My fees</a></nav>
+  <nav class="nav" aria-label="Main"><a href="#/" id="nav-home" aria-current="page">Tracker</a><a href="#/support" id="nav-support">Direct support</a><a href="#/docs" id="nav-docs">Docs</a><a href="https://pump.fun" target="_blank" rel="noopener noreferrer">Pump.fun</a><a href="#/me" id="nav-me" hidden>My fees</a></nav>
 </div></header>
 <div class="wrap">
   <div id="banner"></div>
@@ -138,9 +137,9 @@ button,input,select{font:inherit;color:inherit}
 </div>
 <script src="icons.js"></script>
 <script src="motion.js"></script>
-<script src="film.js"></script>
 <script src="docs.js"></script>
 <script src="dev.js"></script>
+<script src="support.js"></script>
 <script src="steps.js"></script>
 <script>
 'use strict';
@@ -293,7 +292,6 @@ function because(d, coin, part) {
 }
 function explorer() {
   var t = S.totals, frag = document.createDocumentFragment();
-  var film = Film.player(h);
   var who = h('input', { id: 'who', type: 'text', placeholder: 'GitHub name, e.g. karpathy', 'aria-label': 'GitHub name to check', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: '80' });
   frag.appendChild(h('section', { class: 'hero home' },
     h('div', { class: 'split' },
@@ -303,7 +301,7 @@ function explorer() {
         h('p', { text: 'People launch coins on Pump.fun and send the trading fees to developers they like. Most of those developers never find out. Check any GitHub name to see what it\u2019s owed.' }),
         h('form', { class: 'checker', onsubmit: function (e) { e.preventDefault(); check(who); } }, who, h('button', { type: 'submit', class: 'btn go' }, I('search', 18), 'Check')),
         h('p', { class: 'fine', id: 'whomsg', role: 'status', text: 'Free. No wallet and no sign-in needed.' })),
-      film.stage),
+      Reel.clip('coin', 'A gold coin settling beside a small plate that reads @sample-dev.')),
     h('div', { class: 'tiles' },
       tile('Unclaimed', sol(t.unclaimedSol + t.pendingSol) + ' SOL', usd(t.unclaimedSol + t.pendingSol), true, 'vault'),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol), false, 'circle-check'),
@@ -318,21 +316,21 @@ function explorer() {
     var first = !feat; feat = j; cards.replaceChildren.apply(cards, feat.map(featCard)); if (first) Motion.enter(cards);
   }).catch(function () { if (!feat) cards.replaceChildren(h('p', { class: 'empty', text: 'Could not load these right now.' })); });
 
-  var how = Steps.row();
-  frag.appendChild(h('div', { class: 'titlerow' }, title('How it works', 'Five steps, from someone\u2019s coin to your bank account. Tap one to play it.'), how.button));
-  frag.appendChild(how.list);
+  frag.appendChild(Support.band());
+  frag.appendChild(title('How it works', 'From someone\u2019s coin to your bank account, in 20 seconds. Tap a step to jump to it.'));
+  frag.appendChild(Reel.film());
   frag.appendChild(h('div', { class: 'cols paths' },
-    h('section', { class: 'card tilt pathcard' }, h('div', null, h('h2', null, I('code-xml', 20), 'I\u2019m a developer'), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Check my GitHub', onclick: function () { who.focus(); who.scrollIntoView({ block: 'center' }); } }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'How to claim' }))), Steps.art('dev')),
-    h('section', { class: 'card tilt pathcard' }, h('div', null, h('h2', null, I('coins', 20), 'I hold a coin'), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
-      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Find my coin', onclick: function () { document.querySelector('.seg [data-tab=coins]').click(); var q = document.getElementById('q'); q.focus(); q.scrollIntoView({ block: 'center' }); } }))), Steps.art('coin'))));
+    h('section', { class: 'card pathcard' }, h('div', null, h('h2', null, I('code-xml', 20), 'I\u2019m a developer'), h('p', { text: 'Check your GitHub name. If there are fees, claim them on Pump.fun with the same GitHub account. Claiming is free and doesn\u2019t mean you back the coin.' }),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Check my GitHub', onclick: function () { who.focus(); who.scrollIntoView({ block: 'center' }); } }), h('a', { class: 'btn big', href: '#/docs/claim', text: 'How to claim' }))), Reel.clip('phone', 'A phone showing a GitHub name being checked on Gitpay.')),
+    h('section', { class: 'card pathcard' }, h('div', null, h('h2', null, I('coins', 20), 'I hold a coin'), h('p', { text: 'Find the dev your coin pays and see whether they\u2019ve claimed. If not, send them their page. It links to proof on the blockchain, so it doesn\u2019t look like a scam.' }),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big', text: 'Find my coin', onclick: function () { document.querySelector('.seg [data-tab=coins]').click(); var q = document.getElementById('q'); q.focus(); q.scrollIntoView({ block: 'center' }); } }))), Reel.clip('coin', 'A gold coin spinning to rest beside a nameplate.'))));
 
   frag.appendChild(title('Every dev and coin', 'The top 10 first. Search, filter, or view more.'));
   var search = h('input', { id: 'q', type: 'search', placeholder: 'Search ticker, username or CA…', 'aria-label': 'Search ticker, GitHub username or coin address', autocomplete: 'off', value: ui.q,
     oninput: function (e) { ui.q = e.target.value.trim(); clearTimeout(ui.t); ui.t = setTimeout(function () { fetchList(); }, 250); } });
   var status = h('select', { id: 'status', onchange: function (e) { ui.filter = e.target.value; fetchList(); } },
     h('option', { value: 'all', text: 'Any' }), h('option', { value: 'unclaimed', text: 'Fees waiting' }),
-    h('option', { value: 'never', text: 'Never claimed' }), h('option', { value: 'claimed', text: 'Has claimed' }));
+    h('option', { value: 'never', text: 'Never claimed' }), h('option', { value: 'claimed', text: 'Has claimed' }), h('option', { value: 'sponsors', text: 'Takes sponsorships' }));
   status.value = ui.filter;
   var min = h('select', { id: 'min', onchange: function (e) { ui.min = e.target.value; fetchList(); } },
     h('option', { value: '1', text: '1 SOL+' }), h('option', { value: '10', text: '10 SOL+' }),
@@ -385,7 +383,7 @@ function vaultPage(d, coins, message, pay) {
       h('div', { class: 'btns' }, h('a', { class: 'btn big', href: 'https://x.com/intent/post?text=' + encodeURIComponent(tweet) + '&url=' + encodeURIComponent(link), target: '_blank', rel: 'noopener noreferrer', text: 'Post on X' }), copy,
         h('a', { class: 'btn big', href: 'https://solscan.io/account/' + d.vault, target: '_blank', rel: 'noopener noreferrer', }, I('vault'), 'See the vault')),
       h('p', { class: 'mono', style: 'margin:14px 0 0', text: d.vault })));
-  frag.appendChild(h('div', { class: 'devgrid' }, idCard(d), h('div', { class: 'devmain' }, moneyCard(d, top, counted && top && all ? Math.min(1, top.earnedSol / all) : 0), actions)));
+  frag.appendChild(h('div', { class: 'devgrid' }, idCard(d), h('div', { class: 'devmain' }, moneyCard(d, top, counted && top && all ? Math.min(1, top.earnedSol / all) : 0), directCard(d), actions)));
 
   var done = counted, sup = support(d, coins, pay, done);
   frag.appendChild(sup.node);
@@ -518,12 +516,14 @@ function render(quiet) {
   quiet = quiet === true;
   var meRoute = /^#\/me$/.test(route), failed = /^#\/signin-failed$/.test(route);
   var docs = route.match(/^#\/docs(?:\/([a-z-]+))?$/);
-  ['nav-home', 'nav-docs', 'nav-me'].forEach(function (id) {
-    var on = id === (docs ? 'nav-docs' : meRoute ? 'nav-me' : 'nav-home');
+  var give = /^#\/support$/.test(route);
+  ['nav-home', 'nav-support', 'nav-docs', 'nav-me'].forEach(function (id) {
+    var on = id === (docs ? 'nav-docs' : meRoute ? 'nav-me' : give ? 'nav-support' : 'nav-home');
     if (on) document.getElementById(id).setAttribute('aria-current', 'page'); else document.getElementById(id).removeAttribute('aria-current');
   });
   var m = route.match(/^#\/gh\/(.+)$/);
   if (docs) { listBox = null; app.replaceChildren(Docs.page(h, S)); Motion.enter(app); Docs.show(docs[1]); }
+  else if (give) { listBox = null; app.replaceChildren(Support.page()); Motion.enter(app); }
   else if (meRoute) { app.replaceChildren(mePage()); Motion.enter(app); }
   else if (m) {
     var want = route;

@@ -63,7 +63,7 @@ function listRows(snapshot, { tab, status, sort, q, min, offset, limit } = {}) {
   let total = 0;
   for (const r of rows) {
     const d = isDevs ? r : byId.get(r.devId);
-    if (d.totalSol < least || !statusMatches(d.status, status)) continue;
+    if (d.totalSol < least || !(status === 'sponsors' ? d.sponsors === true : statusMatches(d.status, status))) continue;
     if (needle) {
       let hay = `${d.login || ''} ${d.id}`;
       if (isDevs) hay += ` ${d.vault}`;
