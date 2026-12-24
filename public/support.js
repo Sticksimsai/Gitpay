@@ -1,9 +1,7 @@
 'use strict';
 // The launch film, and the page about paying devs in ordinary money. What works today and what is planned are kept apart.
 var Support = (function () {
-  var READY = false; // the launch film is still rendering
   function film() {
-    if (!READY) return Reel.clip('vault', 'Gold coins pouring into a glass vault labelled @sample-dev, with a dark laptop behind it.');
     return h('div', { class: 'reelbox launch' }, h('video', { class: 'reel', src: 'video/launch.mp4', poster: 'video/launch.jpg', controls: '', playsinline: '', preload: 'none', 'aria-label': 'The Gitpay launch film, with sound and on-screen captions. Gold coins sink to the bottom of dark water, a phone ignores messages from strangers, then the coins are lifted out and arrive as a sponsorship. The payment shown is an example.' }));
   }
   function owed() { var t = S.totals, n = (t.unclaimedSol + t.pendingSol) * (S.solUsd || 0); return n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + ' million' : usd(t.unclaimedSol + t.pendingSol) || sol(t.unclaimedSol + t.pendingSol) + ' SOL'; }

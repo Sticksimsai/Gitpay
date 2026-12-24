@@ -301,7 +301,7 @@ function explorer() {
         h('p', { text: 'People launch coins on Pump.fun and send the trading fees to developers they like. Most of those developers never find out. Check any GitHub name to see what it\u2019s owed.' }),
         h('form', { class: 'checker', onsubmit: function (e) { e.preventDefault(); check(who); } }, who, h('button', { type: 'submit', class: 'btn go' }, I('search', 18), 'Check')),
         h('p', { class: 'fine', id: 'whomsg', role: 'status', text: 'Free. No wallet and no sign-in needed.' })),
-      Reel.clip('coin', 'A gold coin settling beside a small plate that reads @sample-dev.')),
+      Reel.clip('abyss', 'Thousands of gold coins lying at the bottom of dark water, with more sinking down.')),
     h('div', { class: 'tiles' },
       tile('Unclaimed', sol(t.unclaimedSol + t.pendingSol) + ' SOL', usd(t.unclaimedSol + t.pendingSol), true, 'vault'),
       tile('Claimed so far', sol(t.claimedSol) + ' SOL', usd(t.claimedSol), false, 'circle-check'),
